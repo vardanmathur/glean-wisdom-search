@@ -1,5 +1,25 @@
 ---
 
+## [2026-11-29] Glean — Admin-only Location and Booked status; search within a book
+
+**Mode**: Claude Code
+**Mem0**: not connected
+
+### What happened
+Brought Location and Booked status over from the old Google Sheet (ec320da): admin-only table highlight_admin_meta, both fields in both editors, an Admin Studio filter, a Find Duplicates carry-over and a one-time import script matched on quote text (1,334 of 1,360 matched, 21 for review, 5 unmatched). Added a search box on the book page that filters loaded highlights by quote text (3e9c641).
+
+### Key decisions
+- A separate table, not columns on highlights: row-level security is per row, so columns on public rows would be readable.
+- Matched on quote text (record_id no longer exists); only a single exact match is assigned, near matches and collisions go to review.
+- Book search is client-side, quote text only, every word, accent-insensitive.
+
+### Open threads
+- [ ] Not confirmed in this session: table SQL and upsert SQL run, publish, and phone checks (booked filter adds up to All; book search row fits)
+- [ ] test data/review.csv (21) and unmatched.csv (5) to set by hand where wanted
+- [ ] Worksheet download should include refined results; conversations Stage 3 on hold (BACKLOG)
+
+---
+
 ## [2026-11-16] Glean — Conversations Stages 1–2 shipped (Add my take, Think! fix, search refinement)
 
 **Mode**: Claude Code
