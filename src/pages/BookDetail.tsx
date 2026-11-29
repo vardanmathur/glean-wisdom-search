@@ -17,8 +17,11 @@ import { toast } from "@/hooks/use-toast";
 import { BookOpen, ArrowLeft, Loader2, ShoppingCart, Pencil, RefreshCw, Plus, Trash2 } from "lucide-react";
 import AddHighlightModal from "@/components/studio/AddHighlightModal";
 import { useAllTags } from "@/hooks/useAllTags";
+import QuoteSearchBox from "@/components/QuoteSearchBox";
+import { filterByQuote } from "@/lib/quoteSearch";
 
 const MIN_HIGHLIGHTS_FOR_SUMMARY = 10;
+const SEARCH_DEBOUNCE_MS = 150;
 
 const BookDetail = () => {
   const { title } = useParams();
@@ -45,6 +48,19 @@ const BookDetail = () => {
   const highlightIds = useMemo(() => bookHighlights.map((h) => h.id), [bookHighlights]);
   const { data: saveCounts } = useHighlightSaveCounts(highlightIds);
   const [addHighlightOpen, setAddHighlightOpen] = useState(false);
+
+  // Search within this book: filters what is already loaded, a moment after typing stops
+  const [searchText, setSearchText] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const clearSearch = () => {
+    setSearchText("");
+    setSearchQuery("");
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(searchText), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+  useEffect(clearSearch, [decodedTitle]);
 
   const initialBook = useMemo(() => {
     if (!book) return undefined;
@@ -220,6 +236,9 @@ const BookDetail = () => {
     }
   }, [bookHighlights, sort, saveCounts]);
 
+  const shownHighlights = useMemo(() => filterByQuote(sortedHighlights, searchQuery), [sortedHighlights, searchQuery]);
+  const searching = searchQuery.trim() !== "";
+
   if (isLoading) {
     return (
       <div className="flex justify-center py-12">
@@ -364,7 +383,7 @@ const BookDetail = () => {
 
       <div className="flex items-center justify-between mb-4">
         <h2 className="font-display text-xl text-foreground">
-          Highlights ({bookHighlights.length})
+          Highlights ({searching ? `${shownHighlights.length} of ${bookHighlights.length}` : bookHighlights.length})
         </h2>
         {user && (
           <Button
@@ -378,15 +397,20 @@ const BookDetail = () => {
           </Button>
         )}
       </div>
-      {bookHighlights.length > 1 && (
+      {(bookHighlights.length > 1 || searchText !== "") && (
         <SortFilterBar
           sort={sort}
           onSortChange={setSort}
           options={["most-saved", "longest", "shortest"]}
-        />
+        >
+          <QuoteSearchBox value={searchText} onChange={setSearchText} onClear={clearSearch} />
+        </SortFilterBar>
+      )}
+      {searching && shownHighlights.length === 0 && (
+        <p className="text-sm text-muted-foreground">No highlights match</p>
       )}
       <div className="space-y-4">
-        {sortedHighlights.map((h, i) => {
+        {shownHighlights.map((h, i) => {
           const canDelete = isAdmin || h.userId === user?.id;
           return (
             <div key={h.id} className="relative">

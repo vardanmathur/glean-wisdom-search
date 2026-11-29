@@ -2,6 +2,18 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-11-29 — Search Within a Book
+
+### Shipped
+- Added: a search box beside the sort control on a book page; it
+  filters the highlights already loaded by quote text, ignoring case
+  and accents, and needs every word you type (any order)
+- Added: the heading shows "N of M" while searching, "No highlights
+  match" when nothing does, and an X clears the search
+- Changed: service worker cache bumped to glean-v40
+
+---
+
 ## 2026-11-29 — Location and Booked Status (admin only)
 
 ### Shipped

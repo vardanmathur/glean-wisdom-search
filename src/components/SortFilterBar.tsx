@@ -22,6 +22,8 @@ interface SortFilterBarProps {
   onSortChange: (value: SortOption) => void;
   /** Optional subset of options to show. Defaults to the original 5 (excludes most-saved). */
   options?: SortOption[];
+  /** Extra control at the end of the row. When given, the sort control narrows on phones to leave room for it. */
+  children?: React.ReactNode;
 }
 
 const DEFAULT_OPTIONS: SortOption[] = [
@@ -32,14 +34,17 @@ const DEFAULT_OPTIONS: SortOption[] = [
   "shortest",
 ];
 
-const SortFilterBar = ({ sort, onSortChange, options = DEFAULT_OPTIONS }: SortFilterBarProps) => {
+const SortFilterBar = ({ sort, onSortChange, options = DEFAULT_OPTIONS, children }: SortFilterBarProps) => {
   const visible = ALL_OPTIONS.filter((opt) => options.includes(opt.value));
 
   return (
     <div className="flex items-center gap-3 mb-6">
-      <span className="text-sm text-muted-foreground">Sort by</span>
+      <span className={`text-sm text-muted-foreground ${children ? "hidden sm:inline" : ""}`}>Sort by</span>
       <Select value={sort} onValueChange={(v) => onSortChange(v as SortOption)}>
-        <SelectTrigger className="w-[200px] h-9 text-sm">
+        <SelectTrigger
+          aria-label="Sort by"
+          className={`h-9 text-sm ${children ? "w-[150px] shrink-0 sm:w-[200px]" : "w-[200px]"}`}
+        >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -50,6 +55,7 @@ const SortFilterBar = ({ sort, onSortChange, options = DEFAULT_OPTIONS }: SortFi
           ))}
         </SelectContent>
       </Select>
+      {children}
     </div>
   );
 };
