@@ -31,6 +31,8 @@ import {
   type Marked,
 } from "@/lib/findDuplicateHighlights";
 import { refreshFingerprintAfterEdit } from "@/lib/refreshFingerprint";
+import { mergeAdminMeta } from "@/lib/adminMeta";
+import { fetchAdminMeta, saveAdminMeta } from "@/lib/adminMetaStore";
 
 export interface DupRow {
   id: string;
@@ -172,6 +174,11 @@ const DuplicateHighlightPairs = ({ rows, refreshing, onRefresh, onClose }: Props
           queryClient.invalidateQueries({ queryKey: ["saved-highlights-list"] });
         }
       }
+      // Location and booked status are deleted with the highlight, so carry them over first. A failure here stops
+      // the delete.
+      const [keptMeta, otherMeta] = await Promise.all([fetchAdminMeta(keep.id), fetchAdminMeta(other.id)]);
+      const meta = mergeAdminMeta(keptMeta, otherMeta);
+      if (meta.changed) await saveAdminMeta(keep.id, { location: meta.location, booked_status: meta.booked_status });
       const { error: delError } = await supabase.from("highlights").delete().eq("id", other.id);
       if (delError) {
         toast.error(merged.changed ? "Tags and notes were copied, but the delete failed" : "Delete failed");

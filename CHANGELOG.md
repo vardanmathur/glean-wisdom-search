@@ -2,6 +2,25 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-11-29 — Location and Booked Status (admin only)
+
+### Shipped
+- Added: Location and Booked status (Not booked / Concept covered /
+  Booked) on each highlight, visible to admins only, kept in a new
+  highlight_admin_meta table (SQL in docs/sql, run by hand)
+- Added: both fields in the highlight editor (full mode) and in Admin
+  Studio's edit panel; nothing is written until the stored values
+  have loaded
+- Added: Admin Studio filter All / Booked / Concept covered / Not
+  booked
+- Changed: Find Duplicates carries the stronger booked status and the
+  location onto the kept highlight before deleting the other
+- Added: scripts/import-sheet-meta.ts, a one-time import of both
+  fields from the old Google Sheet, matched on quote text
+- Changed: service worker cache bumped to glean-v39
+
+---
+
 ## 2026-11-16 — Refine Box and Count Fixes
 
 ### Shipped

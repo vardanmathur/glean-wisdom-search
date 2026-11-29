@@ -33,6 +33,9 @@ import { useAuthGate } from "@/hooks/useAuthGate";
 import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { toTitleCase } from "@/lib/utils";
 import FetchCoversDialog from "@/components/admin/FetchCoversDialog";
+import AdminMetaFields from "@/components/admin/AdminMetaFields";
+import { useAdminMeta } from "@/hooks/useAdminMeta";
+import { BOOKED_FILTER_OPTIONS, applyBookedFilter, bookedSelect, type BookedFilter } from "@/lib/adminMeta";
 
 const ADMIN_EDIT_DRAFT_PREFIX = "glean_admin_studio_edit_draft";
 
@@ -302,6 +305,7 @@ const AdminStudioHighlights = () => {
   const [filterNoNotes, setFilterNoNotes] = useState(false);
   const [filterUnrefreshed, setFilterUnrefreshed] = useState(false);
   const [filterNeverInspired, setFilterNeverInspired] = useState(false);
+  const [filterBooked, setFilterBooked] = useState<BookedFilter>("all");
   const [sortBy, setSortBy] = useState<SortOption>("recent");
   const [columnSort, setColumnSort] = useState<ColumnSortState>(null);
   const [feedback, setFeedback] = useState<Record<string, "success" | "error">>({});
@@ -340,11 +344,15 @@ const AdminStudioHighlights = () => {
   const allTags = useAllTags();
 
   const { data: highlightsData, isLoading } = useQuery({
-    queryKey: ["studio-highlights", page, filterBooks, filterTags, filterNoNotes, filterUnrefreshed, filterNeverInspired, sortBy, searchQuery],
+    queryKey: ["studio-highlights", page, filterBooks, filterTags, filterNoNotes, filterUnrefreshed, filterNeverInspired, filterBooked, sortBy, searchQuery],
     queryFn: async () => {
       let query = supabase
         .from("highlights")
-        .select("id, quote, tags, my_notes, visibility, created_at, book_id, embedding_refreshed_at, books(title), highlight_inspire_stats(times_shown)", { count: "exact" });
+        .select(
+          ("id, quote, tags, my_notes, visibility, created_at, book_id, embedding_refreshed_at, books(title), highlight_inspire_stats(times_shown)" +
+            bookedSelect(filterBooked)) as "*",
+          { count: "exact" },
+        );
 
       if (filterBooks.length > 0) query = query.in("book_id", filterBooks);
       if (filterTags.includes(NO_TAGS_SENTINEL)) {
@@ -356,6 +364,7 @@ const AdminStudioHighlights = () => {
       if (filterUnrefreshed) query = query.is("embedding_refreshed_at", null);
       // Only public highlights can be served by Inspire Me, so "never shown" means public and no stats row.
       if (filterNeverInspired) query = query.eq("visibility", "public").is("highlight_inspire_stats", null);
+      query = applyBookedFilter(query as never, filterBooked) as typeof query;
 
       const trimmedSearch = searchQuery.trim();
       if (trimmedSearch) {
@@ -734,7 +743,7 @@ const AdminStudioHighlights = () => {
 
   useEffect(() => {
     setPage(0);
-  }, [filterBooks, filterTags, filterNoNotes, filterUnrefreshed, filterNeverInspired, sortBy, searchQuery]);
+  }, [filterBooks, filterTags, filterNoNotes, filterUnrefreshed, filterNeverInspired, filterBooked, sortBy, searchQuery]);
 
   const truncate = (text: string, max: number) =>
     text.length > max ? text.slice(0, max) + "…" : text;
@@ -815,6 +824,15 @@ const AdminStudioHighlights = () => {
           <Checkbox checked={filterNeverInspired} onCheckedChange={(v) => setFilterNeverInspired(v === true)} />
           Never shown in Inspire
         </label>
+
+        <Select value={filterBooked} onValueChange={(v) => setFilterBooked(v as BookedFilter)}>
+          <SelectTrigger className="w-[180px]" aria-label="Booked status filter"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {BOOKED_FILTER_OPTIONS.map((o) => (
+              <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
@@ -1210,6 +1228,8 @@ const EditPanel = ({ highlight, allTags, onClose, onSave, saving }: EditPanelPro
   const [suggesting, setSuggesting] = useState(false);
   const [hasFetchedSuggestions, setHasFetchedSuggestions] = useState(false);
   const [lastSuggestedQuote, setLastSuggestedQuote] = useState<string>("");
+  // This page is admin-only, so the fields are on whenever a highlight is open
+  const adminMeta = useAdminMeta(highlight?.id, !!highlight);
 
   // Always hydrate from the highlight prop on open / id change. sessionStorage
   // is for surviving window switches mid-edit, not for restoring a previous
@@ -1309,8 +1329,15 @@ const EditPanel = ({ highlight, allTags, onClose, onSave, saving }: EditPanelPro
     })
     .slice(0, 20);
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!highlight) return;
+    try {
+      await adminMeta.save();
+    } catch (err) {
+      console.error(err);
+      toast.error("Location and booked status didn't save. Nothing was changed.");
+      return;
+    }
     onSave(highlight.id, {
       quote,
       tags,
@@ -1467,10 +1494,12 @@ const EditPanel = ({ highlight, allTags, onClose, onSave, saving }: EditPanelPro
             </div>
           </div>
 
+          <AdminMetaFields meta={adminMeta} />
+
           <Separator />
 
           <div className="flex gap-3">
-            <Button onClick={handleSave} disabled={saving} className="flex-1">{saving ? "Saving…" : "Save"}</Button>
+            <Button onClick={handleSave} disabled={saving || adminMeta.saving} className="flex-1">{saving ? "Saving…" : "Save"}</Button>
             <Button variant="outline" onClick={handleClose} className="flex-1">Cancel</Button>
           </div>
         </div>

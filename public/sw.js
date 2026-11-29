@@ -1,4 +1,4 @@
-const CACHE_NAME = 'glean-v38';
+const CACHE_NAME = 'glean-v39';
 const SHELL_ASSETS = ['/', '/index.html'];
 
 self.addEventListener('install', (event) => {

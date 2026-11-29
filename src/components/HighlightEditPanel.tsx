@@ -24,6 +24,9 @@ import {
 import { X, Sparkles, Loader2 } from "lucide-react";
 import { toast as sonnerToast } from "sonner";
 import { toTitleCase } from "@/lib/utils";
+import { useIsAdmin } from "@/hooks/useIsAdmin";
+import { useAdminMeta } from "@/hooks/useAdminMeta";
+import AdminMetaFields from "@/components/admin/AdminMetaFields";
 
 const DRAFT_PREFIX = "glean_card_edit_draft";
 
@@ -55,6 +58,9 @@ const HighlightEditPanel = ({ highlight, allTags, open, onOpenChange, onSaved, m
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { isAdmin } = useIsAdmin();
+  // Admin-only fields, full mode only; kept in their own table and saved as a separate write
+  const adminMeta = useAdminMeta(highlight?.id, open && isAdmin && !noteOnly);
 
   const draftKey = `${DRAFT_PREFIX}_${highlight?.id ?? "none"}`;
 
@@ -89,7 +95,8 @@ const HighlightEditPanel = ({ highlight, allTags, open, onOpenChange, onSaved, m
     (quote !== highlight.text ||
       JSON.stringify(tags) !== JSON.stringify(highlight.tags ?? []) ||
       notes !== (highlight.myNotes ?? "") ||
-      visibility !== (highlight.visibility ?? "public"));
+      visibility !== (highlight.visibility ?? "public") ||
+      adminMeta.dirty);
 
   const clearDraft = () => {
     clearQuote();
@@ -196,8 +203,15 @@ const HighlightEditPanel = ({ highlight, allTags, open, onOpenChange, onSaved, m
     },
   });
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!highlight) return;
+    try {
+      await adminMeta.save();
+    } catch (err) {
+      console.error(err);
+      sonnerToast.error("Location and booked status didn't save. Nothing was changed.");
+      return;
+    }
     updateMutation.mutate({
       id: highlight.id,
       before: { quote: highlight.text, tags: highlight.tags, my_notes: highlight.myNotes ?? null },
@@ -429,12 +443,14 @@ const HighlightEditPanel = ({ highlight, allTags, open, onOpenChange, onSaved, m
             </div>
             )}
 
+            {adminMeta.enabled && <AdminMetaFields meta={adminMeta} />}
+
             <Separator />
 
             <div className="flex gap-3">
               <Button
                 onClick={handleSave}
-                disabled={updateMutation.isPending || !quote.trim() || (noteOnly && notes.trim() === (highlight?.myNotes ?? "").trim())}
+                disabled={updateMutation.isPending || adminMeta.saving || !quote.trim() || (noteOnly && notes.trim() === (highlight?.myNotes ?? "").trim())}
                 className="flex-1"
               >
                 {updateMutation.isPending ? "Saving…" : noteOnly ? "Save take" : "Save"}
