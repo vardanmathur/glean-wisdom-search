@@ -2,6 +2,22 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-11-30 — Booked Status and Location in Admin Studio
+
+### Shipped
+- Added: Booked and Location columns in the Admin Studio table (long
+  locations are cut short, with the full text on hover) and a Booked /
+  Concept covered badge on phone cards
+- Added: "Booked status" and "Location" columns in the CSV export,
+  filled for every exported highlight
+- Added: saving in the editor updates them in the list without a
+  reload; if they can't be read the list still shows, with a warning
+- Fixed: the CSV export reads highlights in a fixed order (by id), so
+  paging past 1,000 rows can't repeat or skip one
+- Changed: service worker cache bumped to glean-v41
+
+---
+
 ## 2026-11-29 — Search Within a Book
 
 ### Shipped

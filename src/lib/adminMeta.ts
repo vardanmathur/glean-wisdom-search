@@ -22,6 +22,21 @@ export function mergeAdminMeta(kept: AdminMeta, removed: AdminMeta): AdminMeta &
   return { location, booked_status, changed };
 }
 
+export interface AdminMetaRecord extends AdminMeta {
+  highlight_id: string;
+}
+
+export const toMetaMap = (records: AdminMetaRecord[]): Map<string, AdminMeta> =>
+  new Map(records.map((r) => [r.highlight_id, { location: r.location, booked_status: r.booked_status }]));
+
+// Adds each row's admin fields by highlight id; rows with nothing stored get none set. Order is kept.
+export function withAdminMeta<T extends { id: string }>(
+  rows: T[],
+  meta: Map<string, AdminMeta> | undefined,
+): (T & { admin: AdminMeta })[] {
+  return rows.map((r) => ({ ...r, admin: meta?.get(r.id) ?? EMPTY_META }));
+}
+
 export type BookedFilter = "all" | "booked" | "concept" | "none";
 
 export const BOOKED_FILTER_OPTIONS: { value: BookedFilter; label: string }[] = [

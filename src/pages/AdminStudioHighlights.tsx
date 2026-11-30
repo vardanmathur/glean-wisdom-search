@@ -35,7 +35,9 @@ import { toTitleCase } from "@/lib/utils";
 import FetchCoversDialog from "@/components/admin/FetchCoversDialog";
 import AdminMetaFields from "@/components/admin/AdminMetaFields";
 import { useAdminMeta } from "@/hooks/useAdminMeta";
-import { BOOKED_FILTER_OPTIONS, applyBookedFilter, bookedSelect, type BookedFilter } from "@/lib/adminMeta";
+import { fetchAdminMetaByIds, fetchAllAdminMeta } from "@/lib/adminMetaStore";
+import { buildHighlightsCsv, type ExportRow } from "@/lib/highlightCsv";
+import { BOOKED_FILTER_OPTIONS, applyBookedFilter, bookedSelect, withAdminMeta, type BookedFilter } from "@/lib/adminMeta";
 
 const ADMIN_EDIT_DRAFT_PREFIX = "glean_admin_studio_edit_draft";
 
@@ -452,6 +454,16 @@ const AdminStudioHighlights = () => {
     enabled: isAdmin && visibleIds.length > 0,
   });
 
+  // Admin-only Booked status and Location for the rows on screen. If this read fails the list still shows, without them.
+  const { data: adminMetaById, isError: adminMetaFailed } = useQuery({
+    queryKey: ["studio-admin-meta", visibleIds],
+    queryFn: () => fetchAdminMetaByIds(visibleIds),
+    enabled: isAdmin && visibleIds.length > 0,
+    retry: 1,
+  });
+  const showAdminMeta = !adminMetaFailed;
+  const columnCount = showAdminMeta ? 10 : 8;
+
   const selectedMissingCount = Array.from(selectedIds).filter((id) => missingEmbeddingIds?.has(id)).length;
 
   const generateEmbeddingsForSelected = async () => {
@@ -545,7 +557,7 @@ const AdminStudioHighlights = () => {
     });
   };
 
-  const highlights = applyColumnSort(highlightsData?.rows ?? []);
+  const highlights = withAdminMeta(applyColumnSort(highlightsData?.rows ?? []), adminMetaById);
   const totalCount = highlightsData?.total ?? 0;
   const totalPages = Math.ceil(totalCount / PAGE_SIZE);
 
@@ -586,18 +598,7 @@ const AdminStudioHighlights = () => {
     try {
       const PAGE = 1000;
       let from = 0;
-      const all: Array<{
-        id: string;
-        quote: string;
-        tags: string[] | null;
-        my_notes: string | null;
-        visibility: string | null;
-        source: string | null;
-        created_at: string;
-        embedding_refreshed_at: string | null;
-        user_id: string | null;
-        books: { title: string | null; author: string | null } | null;
-      }> = [];
+      const all: ExportRow[] = [];
 
       while (true) {
         const { data, error } = await supabase
@@ -605,6 +606,8 @@ const AdminStudioHighlights = () => {
           .select(
             "id, quote, tags, my_notes, visibility, source, created_at, embedding_refreshed_at, user_id, books(title, author)",
           )
+          // A fixed order, so paging can't repeat or skip a highlight
+          .order("id")
           .range(from, from + PAGE - 1);
         if (error) throw error;
         if (!data || data.length === 0) break;
@@ -613,47 +616,14 @@ const AdminStudioHighlights = () => {
         from += PAGE;
       }
 
-      const escape = (val: unknown) => {
-        const s = val === null || val === undefined ? "" : String(val);
-        return `"${s.replace(/"/g, '""')}"`;
-      };
-
-      const headers = [
-        "id",
-        "quote",
-        "book_title",
-        "book_author",
-        "tags",
-        "my_notes",
-        "visibility",
-        "source",
-        "created_at",
-        "embedding_refreshed_at",
-        "user_id",
-      ];
-
-      const lines = [headers.map(escape).join(",")];
-      for (const h of all) {
-        lines.push(
-          [
-            h.id,
-            h.quote,
-            h.books?.title ?? "",
-            h.books?.author ?? "",
-            (h.tags ?? []).join("|"),
-            h.my_notes ?? "",
-            h.visibility ?? "",
-            h.source ?? "",
-            h.created_at,
-            h.embedding_refreshed_at ?? "",
-            h.user_id ?? "",
-          ]
-            .map(escape)
-            .join(","),
-        );
+      // The export covers every highlight, so the admin fields are read in full too, not just for the rows on screen
+      let exportMeta: Awaited<ReturnType<typeof fetchAllAdminMeta>> | null = null;
+      try {
+        exportMeta = await fetchAllAdminMeta();
+      } catch (err) {
+        console.error("Couldn't read booked status / location for export", err);
       }
-
-      const csv = lines.join("\n");
+      const csv = buildHighlightsCsv(all, exportMeta);
       const blob = new Blob(['\uFEFF' + csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const today = new Date().toISOString().slice(0, 10);
@@ -665,7 +635,8 @@ const AdminStudioHighlights = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      toast.success(`Exported ${all.length} highlights`);
+      if (exportMeta) toast.success(`Exported ${all.length} highlights`);
+      else toast.warning(`Exported ${all.length} highlights without Booked status and Location (couldn't read them)`);
     } catch (err) {
       console.error("CSV export failed", err);
       toast.error("Export failed — please try again");
@@ -923,6 +894,11 @@ const AdminStudioHighlights = () => {
         />
       ) : (
       <>
+      {adminMetaFailed && (
+        <p role="status" className="mb-2 text-xs text-destructive">
+          Couldn't load Booked status and Location, so they are hidden.
+        </p>
+      )}
       {/* Mobile card list */}
       <div className="md:hidden space-y-2">
         {isLoading ? (
@@ -950,6 +926,9 @@ const AdminStudioHighlights = () => {
                 <p className="text-xs text-muted-foreground">
                   {h.books?.title ?? "—"}
                 </p>
+                {showAdminMeta && h.admin.booked_status && (
+                  <Badge variant="outline" className="text-xs border-primary/40 text-primary">{h.admin.booked_status}</Badge>
+                )}
                 {(h.tags ?? []).length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {h.tags!.map((tag) => (
@@ -1013,6 +992,12 @@ const AdminStudioHighlights = () => {
               <SortableHeader label="Notes" colKey="notes" columnSort={columnSort} onSort={handleColumnSort} className="w-[12%]" />
               <SortableHeader label="Visibility" colKey="visibility" columnSort={columnSort} onSort={handleColumnSort} className="w-[9%]" />
               <SortableHeader label="Inspire" colKey="inspire" columnSort={columnSort} onSort={handleColumnSort} className="w-[9%]" />
+              {showAdminMeta && (
+                <>
+                  <th className="text-left p-3 font-medium text-muted-foreground w-[8%]">Booked</th>
+                  <th className="text-left p-3 font-medium text-muted-foreground w-[10%]">Location</th>
+                </>
+              )}
               <th className="text-center p-3 font-medium text-muted-foreground w-[13%]"></th>
             </tr>
           </thead>
@@ -1020,12 +1005,12 @@ const AdminStudioHighlights = () => {
             {isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="border-b">
-                  <td colSpan={8} className="p-3"><div className="h-5 bg-muted/50 rounded animate-pulse" /></td>
+                  <td colSpan={columnCount} className="p-3"><div className="h-5 bg-muted/50 rounded animate-pulse" /></td>
                 </tr>
               ))
             ) : highlights.length === 0 ? (
               <tr>
-                <td colSpan={8} className="p-8 text-center text-muted-foreground">No highlights found.</td>
+                <td colSpan={columnCount} className="p-8 text-center text-muted-foreground">No highlights found.</td>
               </tr>
             ) : (
               highlights.map((h) => {
@@ -1059,6 +1044,16 @@ const AdminStudioHighlights = () => {
                   <td className="p-3 text-xs text-muted-foreground tabular-nums">
                     {h.visibility === "public" ? inspireShows(h.highlight_inspire_stats) : "—"}
                   </td>
+                  {showAdminMeta && (
+                    <>
+                      <td className="p-3 text-xs text-muted-foreground">{h.admin.booked_status ?? ""}</td>
+                      <td className="p-3 text-xs text-muted-foreground">
+                        <span className="block max-w-[140px] truncate" title={h.admin.location ?? undefined}>
+                          {h.admin.location ?? ""}
+                        </span>
+                      </td>
+                    </>
+                  )}
                   <td className="p-3 text-center">
                     {feedback[h.id] === "success" ? (
                       <Check className="h-4 w-4 text-primary mx-auto" />
@@ -1333,6 +1328,8 @@ const EditPanel = ({ highlight, allTags, onClose, onSave, saving }: EditPanelPro
     if (!highlight) return;
     try {
       await adminMeta.save();
+      // The table, badges and booked filter show the new values without a reload
+      queryClient.invalidateQueries({ queryKey: ["studio-admin-meta"] });
     } catch (err) {
       console.error(err);
       toast.error("Location and booked status didn't save. Nothing was changed.");
