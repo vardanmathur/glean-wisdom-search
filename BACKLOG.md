@@ -6,7 +6,6 @@ Last updated: 2026-12-19
 
 ## Next up
 Small fixes, ready to pick up.
-- [ ] Search: when Glean's take is empty or fails, show "Couldn't generate Glean's take — try again" with a retry. Today the card is hidden. The edge function returns error "credits" or "rate_limit"
 - [ ] "Access requested ✓" stays after a revoke
 - [ ] Settings "From Kindle" counts source = kindle, but import writes source = user, so imports are never counted
 
@@ -31,11 +30,10 @@ Small fixes, ready to pick up.
 - [ ] Drop the unused database functions merge_tags, preview_tag_merge and suggest_tags_for_quote (no code calls them)
 - [ ] Work through the Overlap review pairs (Tag Management) one highlight at a time
 - [ ] Optional: re-embed everything from the quote alone, so tag comparisons aren't circular
-- [ ] Find quotes where a tag may be relevant (e.g. after creating a new tag like Feedback, suggest untagged highlights it fits, using embeddings) � review one by one, never auto-apply
+- [ ] Find quotes where a tag may be relevant (e.g. after creating a new tag like Feedback, suggest untagged highlights it fits, using embeddings) — review one by one, never auto-apply
 ### Search and conversations
 - [ ] Download worksheet on search results should include refined results (the refine turns and the "Added after refining" highlights)
 - [ ] Conversations Stage 3 (Spar with this + save conversation as note). On hold. See docs/design/2026-11-16-conversations-design.md
-- [ ] Search logs record some searches twice � find out why
 ### Housekeeping
 - [ ] Retire /admin/seed (AdminSeed.tsx → seed-highlights). It writes to columns that no longer exist
 - [ ] Regenerate bun.lock and bun.lockb: they still list tesseract.js and lack react-image-crop (bun is not installed on the dev machine; Lovable's build may do it)

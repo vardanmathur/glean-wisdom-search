@@ -2,6 +2,20 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-12-19 — Glean's Take Retry, Search Logged Once
+
+### Shipped
+- Added: when Glean's take comes back empty or fails, the search page shows
+  "Couldn't generate Glean's take — try again" with a Try again button
+  (only on tap; disabled while it runs) instead of hiding the card
+- Fixed: a search is logged once. It was logged again every time the results
+  page was rebuilt from cached results (for example Back from a book page);
+  it is now logged where the search actually runs
+- Fixed: BACKLOG.md had one character saved in the wrong encoding
+- Changed: service worker cache bumped to glean-v43
+
+---
+
 ## 2026-12-19 — Cleanup Pass
 
 ### Shipped

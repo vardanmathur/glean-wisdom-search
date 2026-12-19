@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -20,7 +20,8 @@ import { ArrowLeft, Leaf } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import ReactMarkdown from "react-markdown";
-import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { logSearch } from "@/lib/searchLog";
 
 const SECTION_LABELS = [
   "MY UNDERSTANDING OF YOUR PROBLEM",
@@ -68,12 +69,31 @@ const SynthesisCard = ({
   synthesis,
   isLoading,
   highlightCount,
+  onRetry,
+  retrying = false,
 }: {
   synthesis: string;
   isLoading: boolean;
   highlightCount: number;
+  /** Given only when an answer was expected. An empty answer then shows a failure card with a retry button. */
+  onRetry?: () => void;
+  retrying?: boolean;
 }) => {
-  if (!isLoading && !synthesis) return null;
+  if (!isLoading && !synthesis) {
+    if (!onRetry) return null;
+    return (
+      <div className="rounded-xl border border-primary/20 bg-primary/5 p-8 mb-8 card-shadow-hover">
+        <div className="flex items-center gap-2 mb-5">
+          <Leaf className="h-4 w-4 text-primary" />
+          <h2 className="text-sm font-medium tracking-[0.2em] text-primary uppercase">Glean's take</h2>
+        </div>
+        <p className="text-base text-foreground">Couldn't generate Glean's take — try again</p>
+        <Button type="button" variant="outline" className="mt-4 h-11" onClick={onRetry} disabled={retrying}>
+          {retrying ? "Trying again\u2026" : "Try again"}
+        </Button>
+      </div>
+    );
+  }
 
   const sections = synthesis ? parseSynthesisSections(synthesis) : [];
   const hasSections = sections.length > 0;
@@ -169,7 +189,12 @@ const SearchResultsInner = ({ query }: { query: string }) => {
   // Single source of truth — semantic search (with internal keyword fallback in data.ts)
   const searchQuery = useQuery({
     queryKey: ["search-semantic", query],
-    queryFn: () => searchHighlightsSemantic(query),
+    queryFn: async () => {
+      const result = await searchHighlightsSemantic(query);
+      // Logged here, where the search really runs, so cached results shown again are not logged twice
+      logSearch(query, result.highlights.length, result.coverage ?? "good");
+      return result;
+    },
     enabled: !!query,
     staleTime: Infinity,
     gcTime: FIVE_MIN,
@@ -183,13 +208,21 @@ const SearchResultsInner = ({ query }: { query: string }) => {
   const totalFound = data?.totalFound ?? 0;
 
   // Synthesis runs only after search completes successfully with results — never refires
-  const { data: synthesis = "", isLoading: isSynthesising } = useQuery({
+  const {
+    data: synthesis = "",
+    isLoading: isSynthesising,
+    isFetching: isSynthesisFetching,
+    refetch: refetchSynthesis,
+  } = useQuery({
     queryKey: ["synthesis", query, results.length, isPoor],
     queryFn: () => synthesiseWisdom(query, results, isPoor),
     enabled: searchQuery.isSuccess && results.length > 0,
     staleTime: Infinity,
     gcTime: FIVE_MIN,
   });
+  // A failed answer comes back as an empty string. The retry button is the only thing that asks again.
+  const synthesisRetry =
+    searchQuery.isSuccess && results.length > 0 ? () => void refetchSynthesis() : undefined;
 
   // The refine box is built once and then kept. Showing it depends on three things that can change late or
   // flicker (sign-in state while a phone resumes, the synthesis loading flag), and each flip used to rebuild the
@@ -217,17 +250,6 @@ const SearchResultsInner = ({ query }: { query: string }) => {
     staleTime: Infinity,
     gcTime: FIVE_MIN,
   });
-
-  useEffect(() => {
-    if (!searchQuery.isSuccess || !query.trim()) return;
-    const results = searchQuery.data?.highlights ?? [];
-    const coverage = searchQuery.data?.coverage ?? "good";
-    supabase.from("search_logs").insert({
-      query: query.trim(),
-      result_count: results.length,
-      coverage: coverage,
-    }).then(() => {}, () => {});
-  }, [searchQuery.isSuccess, query]);
 
   return (
     <div className="container mx-auto max-w-2xl px-4 py-8 overflow-x-hidden">
@@ -277,6 +299,8 @@ const SearchResultsInner = ({ query }: { query: string }) => {
             synthesis={synthesis}
             isLoading={isSynthesising}
             highlightCount={0}
+            onRetry={synthesisRetry}
+            retrying={isSynthesisFetching}
           />
 
           {showRefine && (
@@ -334,6 +358,8 @@ const SearchResultsInner = ({ query }: { query: string }) => {
             synthesis={synthesis}
             isLoading={isSynthesising}
             highlightCount={results.length}
+            onRetry={synthesisRetry}
+            retrying={isSynthesisFetching}
           />
 
           {showRefine && (
