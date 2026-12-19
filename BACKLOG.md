@@ -10,6 +10,11 @@ Priority: P1 high · P2 · P3 low
 Small, ready to pick up.
 - [ ] P1 — Settings "From Kindle" counts source = kindle, but import writes source = user, so imports are never counted
 - [ ] P2 — "Access requested ✓" stays after a revoke
+- [ ] P2 — **Profile dropdown version is stale** (shows "v21 · 30 Nov 26, 14:28:56", live cache is glean-v43)
+  - Finding: `src/components/Navbar.tsx:310` hardcodes `v21`; only the date/time comes from `VITE_BUILD_TIME` (set in `vite.config.ts`). `public/sw.js` `CACHE_NAME` is the version we now bump, so the two have drifted.
+  - Risk: low. The label misleads when checking which build is live.
+  - Direction: one source for the version. Make the dropdown show the same number as `CACHE_NAME` (e.g. inject it at build time from `sw.js`, or one constant both read). The `vite.config.ts` route is a protected file, needs approval first.
+  - Next step: Vardan picks the approach; then build and compare the dropdown with `sw.js` on the live site.
 
 ## Bugs
 Small items stay one line. Bugs and non-trivial items use finding / risk / direction / next step.
