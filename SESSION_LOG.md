@@ -1,5 +1,28 @@
 ---
 
+## [2026-12-19] Glean — CLAUDE.md, engineering notes, versioning rule
+
+**Mode**: Claude Code
+
+### What happened
+Added CLAUDE.md and docs/ENGINEERING_NOTES.md (workflow, versioning rule, three gotchas, one pending manual SQL). Found the profile dropdown version is hardcoded `v21` in Navbar.tsx and logged it in BACKLOG.md. No app code changed.
+
+### Key decisions
+- Commit directly: yes for this repo.
+- App version = `CACHE_NAME` in public/sw.js (glean-v43 now); bump by one per approved change that ships, commit ends `(vN)`, so the next shipped change is v44.
+- Dropdown version fix waits for the next dev session; vite.config.ts is protected, so propose the edit and get approval first.
+
+### Open threads
+- [ ] Fix stale dropdown version (BACKLOG, P2); needs approval for any vite.config.ts edit
+- [ ] Run the read-only search_logs duplicates SQL and decide on cleanup
+- [ ] Live-check the failed-take retry card and Admin Studio Booked/Location columns
+- [ ] Not confirmed: whether glean-v43 is live on the site
+
+### Artifacts
+- CLAUDE.md, docs/ENGINEERING_NOTES.md, BACKLOG.md
+
+---
+
 ## [2026-12-19] Glean — Booked/Location in Admin Studio, backlog restructure, cleanup pass, take retry
 
 **Mode**: Claude Code
