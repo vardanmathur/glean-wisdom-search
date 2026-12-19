@@ -7,12 +7,8 @@ Last updated: 2026-12-19
 ## Next up
 Small fixes, ready to pick up.
 - [ ] Search: when Glean's take is empty or fails, show "Couldn't generate Glean's take — try again" with a retry. Today the card is hidden. The edge function returns error "credits" or "rate_limit"
-- [ ] Books with 0 visible highlights still show in the book list when logged out
 - [ ] "Access requested ✓" stays after a revoke
 - [ ] Settings "From Kindle" counts source = kindle, but import writes source = user, so imports are never counted
-- [ ] Switch src/lib/tagOverlap.ts to the generated types in types.ts (it casts supabase to call rpc)
-- [ ] Remove `open` from the useEffect dependencies in Admin Studio's EditPanel (it is window.open, not a prop)
-- [ ] Keep or remove the drizzle files Lovable added (drizzle.config.ts, drizzle/, drizzle-kit, drizzle-orm). Nothing in src/ imports them
 
 ## Later
 ### Books

@@ -1,5 +1,6 @@
 // Glean data layer — search, scoring, synonym map, book and topic fetching
 import { supabase } from "@/integrations/supabase/client";
+import { onlyBooksWithVisibleHighlights } from "@/lib/bookList";
 
 /**
  * Fetch the current user's feedback once per search invocation.
@@ -934,7 +935,7 @@ export async function getAllBooks(): Promise<Book[]> {
     }
   }
 
-  return data.map((row) => {
+  const books = data.map((row) => {
     const book = toBook(row);
     const lengths = bookAvg[row.id] || [];
     book.avgHighlightLength = lengths.length > 0
@@ -942,6 +943,7 @@ export async function getAllBooks(): Promise<Book[]> {
       : 0;
     return book;
   });
+  return onlyBooksWithVisibleHighlights(books);
 }
 
 export async function getRelatedTopics(

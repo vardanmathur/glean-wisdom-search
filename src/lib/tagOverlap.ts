@@ -1,7 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 
-// Typed wrappers for the admin-only tag-overlap RPCs. They are not in the generated
-// src/integrations/supabase/types.ts, so the calls go through one untyped helper here.
+// Wrappers for the admin-only tag-overlap RPCs, typed by the generated src/integrations/supabase/types.ts.
 // SQL record: docs/sql/2026-10-23_tag_overlap_review.sql
 
 export interface TagUsage {
@@ -38,11 +37,9 @@ export interface OverlapResult {
   error?: string;
 }
 
-type RpcResponse = { data: unknown; error: { message: string } | null };
-
-async function callRpc(fn: string, args?: Record<string, unknown>): Promise<unknown> {
-  const client = supabase as unknown as { rpc: (fn: string, args?: Record<string, unknown>) => Promise<RpcResponse> };
-  const { data, error } = await client.rpc(fn, args);
+// Awaits a typed rpc call and turns a Supabase error into a thrown Error.
+async function unwrap<T>(call: PromiseLike<{ data: T | null; error: { message: string } | null }>): Promise<T | null> {
+  const { data, error } = await call;
   if (error) throw new Error(error.message);
   return data;
 }
@@ -51,7 +48,7 @@ const num = (v: unknown): number => Number(v ?? 0);
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 
 export async function fetchTagUsage(): Promise<TagUsage[]> {
-  const rows = ((await callRpc("tag_usage_counts")) ?? []) as Record<string, unknown>[];
+  const rows = (await unwrap(supabase.rpc("tag_usage_counts"))) ?? [];
   return rows.map((r) => ({
     tag: String(r.tag),
     highlight_count: num(r.highlight_count),
@@ -60,10 +57,13 @@ export async function fetchTagUsage(): Promise<TagUsage[]> {
 }
 
 export async function fetchOverlapPairs(minShared = 5, expiryMonths = 12): Promise<TagOverlapPair[]> {
-  const rows = ((await callRpc("tag_overlap_pairs", {
-    min_shared: minShared,
-    expiry_months: expiryMonths,
-  })) ?? []) as Record<string, unknown>[];
+  const rows =
+    (await unwrap(
+      supabase.rpc("tag_overlap_pairs", {
+        min_shared: minShared,
+        expiry_months: expiryMonths,
+      }),
+    )) ?? [];
   return rows.map((r) => ({
     tag_a: String(r.tag_a),
     tag_b: String(r.tag_b),
@@ -77,11 +77,14 @@ export async function fetchOverlapPairs(minShared = 5, expiryMonths = 12): Promi
 }
 
 export async function fetchOverlapHighlights(tagA: string, tagB: string, expiryMonths = 12): Promise<TagOverlapHighlight[]> {
-  const rows = ((await callRpc("tag_overlap_highlights", {
-    p_tag_a: tagA,
-    p_tag_b: tagB,
-    expiry_months: expiryMonths,
-  })) ?? []) as Record<string, unknown>[];
+  const rows =
+    (await unwrap(
+      supabase.rpc("tag_overlap_highlights", {
+        p_tag_a: tagA,
+        p_tag_b: tagB,
+        expiry_months: expiryMonths,
+      }),
+    )) ?? [];
   return rows.map((r) => ({
     highlight_id: String(r.highlight_id),
     quote: String(r.quote ?? ""),
@@ -103,18 +106,20 @@ function toResult(data: unknown): OverlapResult {
 // removeTag = null keeps both tags and records the decision.
 export async function resolveOverlap(highlightId: string, tagA: string, tagB: string, removeTag: string | null): Promise<OverlapResult> {
   return toResult(
-    await callRpc("resolve_tag_overlap", {
-      p_highlight_id: highlightId,
-      p_tag_a: tagA,
-      p_tag_b: tagB,
-      p_remove_tag: removeTag,
-    }),
+    await unwrap(
+      supabase.rpc("resolve_tag_overlap", {
+        p_highlight_id: highlightId,
+        p_tag_a: tagA,
+        p_tag_b: tagB,
+        p_remove_tag: removeTag ?? undefined, // omitted = the SQL default NULL = keep both
+      }),
+    ),
   );
 }
 
 export async function undoOverlap(highlightId: string, tagA: string, tagB: string): Promise<OverlapResult> {
   return toResult(
-    await callRpc("undo_tag_overlap", { p_highlight_id: highlightId, p_tag_a: tagA, p_tag_b: tagB }),
+    await unwrap(supabase.rpc("undo_tag_overlap", { p_highlight_id: highlightId, p_tag_a: tagA, p_tag_b: tagB })),
   );
 }
 

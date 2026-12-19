@@ -2,6 +2,21 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-12-19 — Cleanup Pass
+
+### Shipped
+- Fixed: the Browse by Book list no longer shows books with no visible
+  highlights (shown as "0 highlights" when logged out)
+- Changed: tag overlap review calls use the generated database types
+  instead of a cast (no behaviour change)
+- Fixed: Admin Studio's editor effect no longer lists `open` (the browser's
+  window.open) as a dependency
+- Removed: unused drizzle files and the drizzle-kit and drizzle-orm
+  dependencies; nothing imported them
+- Changed: service worker cache bumped to glean-v42
+
+---
+
 ## 2026-12-19 — Backlog Cleanup
 
 ### Shipped

@@ -1238,7 +1238,7 @@ const EditPanel = ({ highlight, allTags, onClose, onSave, saving }: EditPanelPro
     setTagInput("");
     setPendingTaxonomyTag(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlight?.id, open]);
+  }, [highlight?.id]);
 
   const clearDraft = () => {
     clearQuote();
