@@ -1,58 +1,94 @@
-# Glean backlog
+# Backlog — Glean
 
-This is the master dev backlog. The in-app Inbox (/admin/backlog) is my own to-do list and is not synced with BACKLOG.md.
+The master backlog. Lists only what is genuinely outstanding; shipped items move to CHANGELOG.md. The in-app Inbox (/admin/backlog) is an inbox, not a second backlog: it is my own to-do list and is not synced with BACKLOG.md.
 
 Last updated: 2026-12-19
+Status: `[ ]` todo · `[~]` in progress / partial · `[x]` done (prune at session close) · `[-]` deferred / won't do
+Priority: P1 high · P2 · P3 low
 
 ## Next up
-Small fixes, ready to pick up.
-- [ ] "Access requested ✓" stays after a revoke
-- [ ] Settings "From Kindle" counts source = kindle, but import writes source = user, so imports are never counted
+Small, ready to pick up.
+- [ ] P1 — Settings "From Kindle" counts source = kindle, but import writes source = user, so imports are never counted
+- [ ] P2 — "Access requested ✓" stays after a revoke
+
+## Bugs
+Small items stay one line. Bugs and non-trivial items use finding / risk / direction / next step.
+- [ ] P2 — **search-books has no timeout**
+  - Finding: the search-books function has no timeout
+  - Risk: not stated in the backlog
+  - Direction: add a timeout
+  - Next step: clarify with Vardan
+- [ ] P2 — **Kindle import quirks**
+  - Finding: the malformed counter counts empty bookmarks; "--" is wrongly garbled; ", The - Author" gets swapped
+  - Risk: not stated in the backlog
+  - Direction: not stated in the backlog
+  - Next step: clarify with Vardan
+- [ ] P2 — **A highlight whose last tag is removed keeps its old fingerprint**
+  - Finding: removing a highlight's last tag leaves the old fingerprint in place (highlights with no tags are otherwise never fingerprinted)
+  - Risk: a stale fingerprint stays in the data
+  - Direction: clear the fingerprint when the last tag is removed
+  - Next step: clarify with Vardan
+- [ ] P2 — **/admin/seed writes to columns that no longer exist**
+  - Finding: AdminSeed.tsx calls seed-highlights, which writes to columns that no longer exist
+  - Risk: not stated in the backlog
+  - Direction: retire /admin/seed
+  - Next step: clarify with Vardan
+- [ ] P3 — **BookLookup conflict UI resets on window switch**
+  - Finding: the duplicate-ISBN conflict UI resets when the window is switched (logged 2026-09-05, marked low priority)
+  - Risk: the conflict choice is lost
+  - Direction: sessionStorage fix (from the 2026-09-05 changelog)
+  - Next step: clarify with Vardan
+- [ ] P3 — **BookLookup locked view truncates long titles**
+  - Finding: the locked view truncates long titles
+  - Risk: not stated in the backlog
+  - Direction: not stated in the backlog
+  - Next step: clarify with Vardan
 
 ## Later
 ### Books
-- [ ] search-books has no timeout
-- [ ] Fuzzy title + author conflict detection
-- [ ] BookLookup conflict UI resets on window switch
-- [ ] BookLookup locked view truncates long titles
-- [ ] Merging books copies across quotes that already exist in the target book, leaving duplicates. Add an option to skip or remove them (the merge preview already warns about them)
-- [ ] Delete a book's cached cover files from the covers bucket when the book is deleted or merged away
-- [ ] Bulk Find ISBNs / server-side ISBN search. Build it if Google lookups fail often, if many books need filling at once, or if the Google key should stay on the server
+- [ ] P3 — Fuzzy title + author conflict detection
+- [ ] P2 — Merging books copies across quotes that already exist in the target book, leaving duplicates. Add an option to skip or remove them (the merge preview already warns about them)
+- [ ] P3 — Delete a book's cached cover files from the covers bucket when the book is deleted or merged away
 ### Kindle import
-- [ ] Carry a note from a skipped duplicate to the kept copy
-- [ ] Try the cleaned master clippings file after a few more small imports
-- [ ] Review screen: "will be added to existing book" line and author-mismatch warning
-- [ ] Import quirks: malformed counter counts empty bookmarks; "--" wrongly garbled; ", The - Author" swap
+- [ ] P3 — Carry a note from a skipped duplicate to the kept copy
+- [ ] P3 — Try the cleaned master clippings file after a few more small imports
+- [ ] P3 — Review screen: "will be added to existing book" line and author-mismatch warning
 ### Tags
-- [ ] Shared addTag() hook to replace the four copies
-- [ ] Make src/lib/normaliseTags.ts read from the public.tags table instead of tags.ts
-- [ ] A highlight whose last tag is removed keeps its old fingerprint; clear it
-- [ ] Drop the unused database functions merge_tags, preview_tag_merge and suggest_tags_for_quote (no code calls them)
-- [ ] Work through the Overlap review pairs (Tag Management) one highlight at a time
-- [ ] Optional: re-embed everything from the quote alone, so tag comparisons aren't circular
-- [ ] Find quotes where a tag may be relevant (e.g. after creating a new tag like Feedback, suggest untagged highlights it fits, using embeddings) — review one by one, never auto-apply
+- [ ] P2 — Shared addTag() hook to replace the four copies
+- [ ] P2 — Make src/lib/normaliseTags.ts read from the public.tags table instead of tags.ts
+- [ ] P3 — Drop the unused database functions merge_tags, preview_tag_merge and suggest_tags_for_quote (no code calls them)
+- [ ] P2 — Work through the Overlap review pairs (Tag Management) one highlight at a time
+- [ ] P3 — Find quotes where a tag may be relevant (e.g. after creating a new tag like Feedback, suggest untagged highlights it fits, using embeddings) — review one by one, never auto-apply
 ### Search and conversations
-- [ ] Download worksheet on search results should include refined results (the refine turns and the "Added after refining" highlights)
-- [ ] Conversations Stage 3 (Spar with this + save conversation as note). On hold. See docs/design/2026-11-16-conversations-design.md
+- [ ] P2 — Download worksheet on search results should include refined results (the refine turns and the "Added after refining" highlights)
+- [-] P3 — Conversations Stage 3 (Spar with this + save conversation as note). On hold. See docs/design/2026-11-16-conversations-design.md
 ### Housekeeping
-- [ ] Retire /admin/seed (AdminSeed.tsx → seed-highlights). It writes to columns that no longer exist
-- [ ] Regenerate bun.lock and bun.lockb: they still list tesseract.js and lack react-image-crop (bun is not installed on the dev machine; Lovable's build may do it)
-- [ ] Move Glean's backend off Lovable's Supabase to my own Supabase project — database (schema, data, RLS, functions), storage (covers bucket), edge functions and secrets — so Glean can run entirely without Lovable. Important; plan before starting.
+- [ ] P3 — Regenerate bun.lock and bun.lockb: they still list tesseract.js and lack react-image-crop (bun is not installed on the dev machine; Lovable's build may do it)
+- [ ] P2 — **Move Glean's backend off Lovable's Supabase to my own Supabase project**
+  - Finding: Glean's backend runs on Lovable's Supabase; it needs to move to my own project: database (schema, data, RLS, functions), storage (covers bucket), edge functions and secrets
+  - Risk: Glean can't run without Lovable until this is done
+  - Direction: migrate all of the above so Glean runs entirely without Lovable. Important
+  - Next step: plan before starting
+### Ideas
+- [ ] P3 — Remember the "Read all text" setting between scans
+- [ ] P3 — Widen the swipe-to-open-menu area
+- [ ] P3 — Admin config screen for tunable numbers (staleness periods, overlap decision expiry, min shared highlights, AI token limits, timeouts) so they change without code edits
+- [ ] P3 — Share to Glean from other apps (idea only)
+- [ ] P3 — New-user highlight notification
+- [ ] P3 — synonymMap gaps; getTopicDescription for ~20 tags
+- [ ] P3 — Plausible analytics
+- [ ] P3 — If search feels slow, move only rerank-highlights to gemini-3.1-flash-lite (faster, cheaper; output is just a list of scores)
+- [ ] P3 — Fingerprint "Refresh now" runs in the browser and pauses if the tab is hidden; move it server-side if it becomes a nuisance
+- [ ] P3 — Fingerprint refresh only runs for admins; revisit if Glean gets other users
+### Offline support
+- [ ] P3 — Read-only offline (cached shell + last data, version-derived cache name replacing the manual CACHE_NAME bump), then queued offline changes for tagging a quote, adding/editing a note, adding a quote (normal duplicate checks at sync) — build selectively, stop and estimate if any action gets heavy.
 
-## Ideas
-- [ ] Remember the "Read all text" setting between scans
-- [ ] Widen the swipe-to-open-menu area
-- [ ] Admin config screen for tunable numbers (staleness periods, overlap decision expiry, min shared highlights, AI token limits, timeouts) so they change without code edits
-- [ ] Share to Glean from other apps (idea only)
-- [ ] New-user highlight notification
-- [ ] synonymMap gaps; getTopicDescription for ~20 tags
-- [ ] Plausible analytics
-- [ ] If search feels slow, move only rerank-highlights to gemini-3.1-flash-lite (faster, cheaper; output is just a list of scores)
-- [ ] Fingerprint "Refresh now" runs in the browser and pauses if the tab is hidden; move it server-side if it becomes a nuisance
-- [ ] Fingerprint refresh only runs for admins; revisit if Glean gets other users
+## Questions to decide (Vardan)
+- [ ] Bulk Find ISBNs / server-side ISBN search: build it? Build it if Google lookups fail often, if many books need filling at once, or if the Google key should stay on the server
+- [ ] Optional: re-embed everything from the quote alone, so tag comparisons aren't circular?
 
-## Pending checks
-Things that shipped and need a look on the live site.
-- [ ] Next Kindle import: My Studio links and alias suggestions
-- [ ] Admin Studio "Least shown / Most shown in Inspire" sorts on live data (ordering by the embedded stats column is untested); fall back to a small view if not
-- [ ] Desktop Admin Books clicks (whole-card targets)
+## Manual steps owed
+Shipped, needs a look on the live site.
+- [ ] Check on the next Kindle import: My Studio links and alias suggestions
+- [ ] Check Admin Studio "Least shown / Most shown in Inspire" sorts on live data (ordering by the embedded stats column is untested); fall back to a small view if not
+- [ ] Check desktop Admin Books clicks (whole-card targets)
