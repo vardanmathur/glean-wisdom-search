@@ -1,5 +1,31 @@
 ---
 
+## [2026-12-19] Glean — Booked/Location in Admin Studio, backlog restructure, cleanup pass, take retry
+
+**Mode**: Claude Code
+**Mem0**: not connected
+
+### What happened
+Admin Studio now shows and exports Booked status and Location (6576a7f). BACKLOG.md was restructured into Next up / Later / Ideas / Pending checks. A cleanup pass hid books with no visible highlights, typed the tag overlap calls, and removed drizzle (c6b7ef1). The search page got a retry card for a failed Glean's take, and each search is now logged once (a16b6c2).
+Backlog converted to the standard format (59c0dd6).
+
+### Key decisions
+- Export reads the whole admin table in id order, and drops the two columns with a warning if it can't, since blank would read as nothing booked.
+- Search logging moved into the query function: remounts from cached results re-fired the old effect.
+- Drizzle migration SQL kept as docs/sql records because it was the only repo copy of backlog_items and merge_books.
+- Two slips fixed: a commit that went out with only deletions (77f744d), and a BACKLOG.md byte saved in the wrong encoding.
+
+### Open threads
+- [ ] Run the read-only search_logs duplicates SQL and decide on cleanup
+- [ ] Live-check the failed-take retry card and Admin Studio Booked/Location columns (not seen in a browser)
+- [ ] Next up: Settings "From Kindle" counter; "Access requested" after revoke (code not found); retire /admin/seed
+- [ ] Not confirmed: whether glean-v43 is live on the site
+
+### Artifacts
+- BACKLOG.md, CHANGELOG.md, docs/sql/2026-10-14_*.sql, src/lib/{highlightCsv,bookList,searchLog}.ts
+
+---
+
 ## [2026-11-29] Glean — Admin-only Location and Booked status; search within a book
 
 **Mode**: Claude Code
