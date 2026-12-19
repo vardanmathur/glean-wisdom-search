@@ -2,6 +2,16 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-12-19 — Backlog Cleanup
+
+### Shipped
+- Changed: BACKLOG.md reorganised into Next up / Later / Ideas / Pending
+  checks. Finished and stale items removed (the history is in this file);
+  duplicates merged; added the worksheet-with-refined-results, Conversations
+  Stage 3, /admin/seed retirement, cover-file cleanup and own-Supabase items
+
+---
+
 ## 2026-11-30 — Booked Status and Location in Admin Studio
 
 ### Shipped
