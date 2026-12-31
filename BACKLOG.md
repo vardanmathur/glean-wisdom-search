@@ -61,6 +61,7 @@ Small items stay one line. Bugs and non-trivial items use finding / risk / direc
 - [ ] P3 — Try the cleaned master clippings file after a few more small imports
 - [ ] P3 — Review screen: "will be added to existing book" line and author-mismatch warning
 ### Tags
+- [ ] P3 — Once the SQL has run and Lovable has regenerated types.ts: switch fetchDismissedPairs / dismissPair / restorePair in src/lib/tagOverlap.ts from the loose rpc call to typed supabase.rpc, and replace `DISTINCT_THRESHOLD = "median"` with the number the page shows
 - [ ] P2 — Shared addTag() hook to replace the four copies
 - [ ] P2 — Make src/lib/normaliseTags.ts read from the public.tags table instead of tags.ts
 - [ ] P3 — Drop the unused database functions merge_tags, preview_tag_merge and suggest_tags_for_quote (no code calls them)
@@ -96,6 +97,7 @@ Small items stay one line. Bugs and non-trivial items use finding / risk / direc
 
 ## Manual steps owed
 Shipped, needs a look on the live site.
+- [ ] Tag overlap, in this order: run docs/sql/2026-12-31_tag_overlap_distinct.sql in the Lovable SQL editor; run docs/sql/2026-12-31_tag_overlap_distinct_preview.sql and check the top 20 and the median closeness; then publish glean-v45. Afterwards check Distinct / Undo / Hidden pairs on the live site
 - [ ] After glean-v44: open Admin Studio → Find Duplicates and check the new "Contained" pairs; on the next Kindle import check that fuzzy partials arrive flagged for review, not skipped
 - [ ] Check on the next Kindle import: My Studio links and alias suggestions
 - [ ] Check Admin Studio "Least shown / Most shown in Inspire" sorts on live data (ordering by the embedded stats column is untested); fall back to a small view if not

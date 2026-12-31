@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 // Wrappers for the admin-only tag-overlap RPCs, typed by the generated src/integrations/supabase/types.ts.
-// SQL record: docs/sql/2026-10-23_tag_overlap_review.sql
+// SQL records: docs/sql/2026-10-23_tag_overlap_review.sql, docs/sql/2026-12-31_tag_overlap_distinct.sql
 
 export interface TagUsage {
   tag: string;
@@ -29,6 +29,13 @@ export interface TagOverlapHighlight {
   book_author: string;
   fit_a: number | null;
   fit_b: number | null;
+}
+
+// A pair marked "Distinct": hidden from the review list until restored.
+export interface DismissedPair {
+  tag_a: string;
+  tag_b: string;
+  created_at: string;
 }
 
 export interface OverlapResult {
@@ -123,6 +130,27 @@ export async function undoOverlap(highlightId: string, tagA: string, tagB: strin
   );
 }
 
+// The three "distinct pair" RPCs are not in the generated types.ts yet (Lovable regenerates it after the SQL runs), so
+// they go through this loose call. Once types.ts lists them, switch these to supabase.rpc directly.
+type LooseRpc = {
+  rpc: (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+const looseRpc = (fn: string, args?: Record<string, unknown>) => (supabase as unknown as LooseRpc).rpc(fn, args);
+
+export async function fetchDismissedPairs(): Promise<DismissedPair[]> {
+  const rows = ((await unwrap(looseRpc("tag_overlap_distinct_pairs"))) as Record<string, unknown>[] | null) ?? [];
+  return rows.map((r) => ({ tag_a: String(r.tag_a), tag_b: String(r.tag_b), created_at: String(r.created_at ?? "") }));
+}
+
+// Hides a pair from the review list. Never touches a highlight or a per-highlight decision.
+export async function dismissPair(tagA: string, tagB: string): Promise<OverlapResult> {
+  return toResult(await unwrap(looseRpc("dismiss_tag_overlap_pair", { p_tag_a: tagA, p_tag_b: tagB })));
+}
+
+export async function restorePair(tagA: string, tagB: string): Promise<OverlapResult> {
+  return toResult(await unwrap(looseRpc("restore_tag_overlap_pair", { p_tag_a: tagA, p_tag_b: tagB })));
+}
+
 // ---------- pure helpers (unit-tested) ----------
 
 const FIT_GAP = 0.02;
@@ -207,4 +235,45 @@ export function sortPairs(pairs: TagOverlapPair[], mode: PairSort): TagOverlapPa
       ? b.shared - a.shared || b.share_of_smaller - a.share_of_smaller || byNames(a, b)
       : b.share_of_smaller - a.share_of_smaller || b.shared - a.shared || byNames(a, b),
   );
+}
+
+// ---------- how close two tags are in meaning ----------
+
+// Pairs below this closeness (centroid cosine, shared highlights left out) go under "Probably distinct". "median"
+// starts it at the median closeness of the pairs on screen; replace it with a number once you have settled on one.
+export const DISTINCT_THRESHOLD: number | "median" = "median";
+
+// Median of the known closeness values (the average of the middle two when there is an even number); null if none.
+export function medianCloseness(pairs: Pick<TagOverlapPair, "meaning_similarity">[]): number | null {
+  const v = pairs.map((p) => p.meaning_similarity).filter((x): x is number => x !== null);
+  if (v.length === 0) return null;
+  v.sort((a, b) => a - b);
+  const mid = Math.floor(v.length / 2);
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
+
+export function closenessThreshold(
+  pairs: Pick<TagOverlapPair, "meaning_similarity">[],
+  setting: number | "median" = DISTINCT_THRESHOLD,
+): number | null {
+  return setting === "median" ? medianCloseness(pairs) : setting;
+}
+
+// "Likely redundant": closeness at or above the threshold, or unknown (too few non-shared highlights to tell).
+// "Probably distinct": known and below it. Order within each group is kept.
+export function splitByCloseness<T extends Pick<TagOverlapPair, "meaning_similarity">>(
+  pairs: T[],
+  threshold: number | null,
+): { likely: T[]; distinct: T[] } {
+  const likely: T[] = [];
+  const distinct: T[] = [];
+  for (const p of pairs) {
+    if (threshold !== null && p.meaning_similarity !== null && p.meaning_similarity < threshold) distinct.push(p);
+    else likely.push(p);
+  }
+  return { likely, distinct };
+}
+
+export function closenessLabel(value: number | null): string {
+  return value === null ? "closeness unknown" : `closeness ${value.toFixed(2)}`;
 }

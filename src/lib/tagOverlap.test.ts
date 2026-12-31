@@ -1,14 +1,26 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+
 import {
+  closenessLabel,
+  closenessThreshold,
   decideCurrent,
+  DISTINCT_THRESHOLD,
+  dismissPair,
+  fetchDismissedPairs,
   fitHint,
   initReview,
   isReviewDone,
+  medianCloseness,
   parseStoredPairSort,
   replaceCurrent,
+  restorePair,
   sharePercent,
   skipCurrent,
   sortPairs,
+  splitByCloseness,
   splitUnusedUnlisted,
   undoLast,
   type TagOverlapHighlight,
@@ -165,5 +177,76 @@ describe("sortPairs", () => {
     expect(parseStoredPairSort("overlap")).toBe("overlap");
     expect(parseStoredPairSort(null)).toBe("overlap");
     expect(parseStoredPairSort("zzz")).toBe("overlap");
+  });
+});
+
+describe("closeness: median, threshold and the split", () => {
+  const close = (a: string, value: number | null, to_review = 5): TagOverlapPair => ({ ...pair(a, a + "2", 10, 0.5), to_review, meaning_similarity: value });
+
+  it("starts at the median of the known closeness values", () => {
+    expect(DISTINCT_THRESHOLD).toBe("median");
+    expect(medianCloseness([close("A", 0.2), close("B", 0.6), close("C", 0.4)])).toBe(0.4);
+    expect(medianCloseness([close("A", 0.2), close("B", 0.6), close("C", 0.4), close("D", 0.8)])).toBeCloseTo(0.5);
+    expect(medianCloseness([close("A", null), close("B", 0.3), close("C", null)])).toBe(0.3);
+    expect(medianCloseness([close("A", null)])).toBeNull();
+    expect(medianCloseness([])).toBeNull();
+  });
+
+  it("closenessThreshold uses the median or a fixed number", () => {
+    const pairs = [close("A", 0.2), close("B", 0.6), close("C", 0.4)];
+    expect(closenessThreshold(pairs, "median")).toBe(0.4);
+    expect(closenessThreshold(pairs, 0.55)).toBe(0.55);
+    expect(closenessThreshold([close("A", null)], "median")).toBeNull();
+  });
+
+  it("at or above the threshold, or unknown, is likely redundant; known and below is distinct", () => {
+    const pairs = [close("A", 0.7), close("B", 0.4), close("C", null), close("D", 0.39), close("E", 0.4)];
+    const { likely, distinct } = splitByCloseness(pairs, 0.4);
+    expect(likely.map((p) => p.tag_a)).toEqual(["A", "B", "C", "E"]);
+    expect(distinct.map((p) => p.tag_a)).toEqual(["D"]);
+  });
+
+  it("with no threshold everything is likely redundant", () => {
+    const { likely, distinct } = splitByCloseness([close("A", 0.1), close("B", null)], null);
+    expect(likely).toHaveLength(2);
+    expect(distinct).toHaveLength(0);
+  });
+
+  it("keeps the order it was given, so each group can be sorted by overlap or shared afterwards", () => {
+    const pairs = [close("A", 0.9), close("B", 0.1), close("C", 0.8)];
+    const { likely } = splitByCloseness(pairs, 0.5);
+    expect(sortPairs(likely, "overlap").map((p) => p.tag_a)).toEqual(["A", "C"]);
+  });
+
+  it("labels the closeness for a row", () => {
+    expect(closenessLabel(0.456)).toBe("closeness 0.46");
+    expect(closenessLabel(null)).toBe("closeness unknown");
+  });
+});
+
+describe("distinct pair calls", () => {
+  beforeEach(() => rpc.mockReset());
+
+  it("dismissPair and restorePair call their RPCs with the tag names and read the result", async () => {
+    rpc.mockResolvedValue({ data: { success: true }, error: null });
+    expect(await dismissPair("Hiring", "Leadership")).toEqual({ success: true, tags: [] });
+    expect(rpc).toHaveBeenLastCalledWith("dismiss_tag_overlap_pair", { p_tag_a: "Hiring", p_tag_b: "Leadership" });
+    expect(await restorePair("Hiring", "Leadership")).toEqual({ success: true, tags: [] });
+    expect(rpc).toHaveBeenLastCalledWith("restore_tag_overlap_pair", { p_tag_a: "Hiring", p_tag_b: "Leadership" });
+  });
+
+  it("a refused or failed call is reported, not thrown away", async () => {
+    rpc.mockResolvedValueOnce({ data: { success: false, error: "Admin access required" }, error: null });
+    expect(await dismissPair("A", "B")).toEqual({ success: false, tags: [], error: "Admin access required" });
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "function does not exist" } });
+    await expect(dismissPair("A", "B")).rejects.toThrow("function does not exist");
+  });
+
+  it("fetchDismissedPairs returns the hidden pairs", async () => {
+    rpc.mockResolvedValue({ data: [{ tag_a: "A", tag_b: "B", created_at: "2026-12-31T10:00:00Z" }], error: null });
+    expect(await fetchDismissedPairs()).toEqual([{ tag_a: "A", tag_b: "B", created_at: "2026-12-31T10:00:00Z" }]);
+    expect(rpc).toHaveBeenLastCalledWith("tag_overlap_distinct_pairs", undefined);
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect(await fetchDismissedPairs()).toEqual([]);
   });
 });

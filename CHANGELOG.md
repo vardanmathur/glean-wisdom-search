@@ -2,6 +2,22 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-12-31 — Tag Overlap: Closeness and Distinct Pairs (glean-v45)
+
+### Shipped
+- Changed: the Overlap review ranks by how close two tags are in meaning. Closeness
+  now compares each tag's fingerprint centroid without the highlights the two tags
+  share (unknown when a side has fewer than 3 other highlights), so heavy overlap no
+  longer makes a pair look close. Needs docs/sql/2026-12-31_tag_overlap_distinct.sql
+- Added: pairs split into "Likely redundant" (closeness at or above the threshold, or
+  unknown) and a collapsed "Probably distinct". The threshold starts at the median
+  closeness and is one constant, `DISTINCT_THRESHOLD` in src/lib/tagOverlap.ts.
+  "% overlap" and "Most shared" still sort each group
+- Added: "Distinct — stop showing" on every pair, with Undo, and a collapsed
+  "Hidden pairs" list to restore one. Hiding only removes the pair from the list; no
+  highlight and no Keep/Remove decision changes
+- Changed: service worker cache bumped to glean-v45
+
 ## 2026-12-31 — Fuzzy Partial Matches (glean-v44)
 
 ### Shipped

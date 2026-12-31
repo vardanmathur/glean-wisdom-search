@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Loader2, Pencil, Undo2 } from "lucide-react";
+import { ChevronDown, EyeOff, Loader2, Pencil, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -10,7 +10,12 @@ import { useAllTags } from "@/hooks/useAllTags";
 import type { Highlight } from "@/lib/data";
 import { refreshFingerprint } from "@/lib/refreshFingerprint";
 import {
+  closenessLabel,
+  closenessThreshold,
   decideCurrent,
+  DISTINCT_THRESHOLD,
+  dismissPair,
+  fetchDismissedPairs,
   fetchOverlapHighlights,
   fetchOverlapPairs,
   fitHint,
@@ -20,11 +25,14 @@ import {
   parseStoredPairSort,
   replaceCurrent,
   resolveOverlap,
+  restorePair,
   sharePercent,
   skipCurrent,
   sortPairs,
+  splitByCloseness,
   undoLast,
   undoOverlap,
+  type DismissedPair,
   type PairSort,
   type ReviewState,
   type TagOverlapPair,
@@ -297,9 +305,44 @@ const PairReview = ({ tagA, tagB, onBack }: PairReviewProps) => {
   );
 };
 
+interface PairRowProps {
+  pair: TagOverlapPair;
+  busy: boolean;
+  onReview: () => void;
+  onDistinct: () => void;
+}
+
+const PairRow = ({ pair: p, busy, onReview, onDistinct }: PairRowProps) => (
+  <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="min-w-0 text-sm">
+      <p className="font-medium text-foreground break-words">
+        {p.tag_a} ({p.count_a}) · {p.tag_b} ({p.count_b})
+      </p>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        {p.shared} shared · {sharePercent(p.share_of_smaller)}% of smaller · {p.to_review} left to review ·{" "}
+        {closenessLabel(p.meaning_similarity)}
+      </p>
+    </div>
+    <div className="flex shrink-0 flex-wrap gap-2">
+      <Button size="sm" variant="ghost" onClick={onDistinct} disabled={busy} className="h-10 sm:h-8">
+        <EyeOff className="mr-1.5 h-4 w-4" /> Distinct — stop showing
+      </Button>
+      <Button
+        size="sm"
+        variant={p.to_review < p.shared ? "default" : "outline"}
+        onClick={onReview}
+        className="h-10 sm:h-8"
+      >
+        {p.to_review < p.shared ? "Continue" : "Review"}
+      </Button>
+    </div>
+  </div>
+);
+
 const TagOverlapReview = () => {
   const queryClient = useQueryClient();
   const [active, setActive] = useState<{ a: string; b: string } | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [sort, setSort] = useState<PairSort>(() => {
     try {
       return parseStoredPairSort(localStorage.getItem(PAIR_SORT_KEY));
@@ -321,6 +364,50 @@ const TagOverlapReview = () => {
     queryFn: () => fetchOverlapPairs(),
     staleTime: 0,
   });
+  // A failed hidden-pairs load just shows an empty list; it must not block the review.
+  const { data: hiddenData } = useQuery({
+    queryKey: ["tag-overlap-dismissed"],
+    queryFn: () => fetchDismissedPairs(),
+    staleTime: 0,
+    retry: false,
+  });
+
+  const refreshLists = () => {
+    queryClient.invalidateQueries({ queryKey: ["tag-overlap-pairs"] });
+    queryClient.invalidateQueries({ queryKey: ["tag-overlap-dismissed"] });
+  };
+
+  const restore = async (tagA: string, tagB: string) => {
+    setBusyKey(`${tagA}|${tagB}`);
+    try {
+      const res = await restorePair(tagA, tagB);
+      if (!res.success) throw new Error(res.error);
+      refreshLists();
+    } catch (err) {
+      console.error(err);
+      toast.error("Couldn't bring that pair back");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  // Hides the pair only; no highlight and no Keep/Remove decision is touched.
+  const markDistinct = async (p: TagOverlapPair) => {
+    setBusyKey(`${p.tag_a}|${p.tag_b}`);
+    try {
+      const res = await dismissPair(p.tag_a, p.tag_b);
+      if (!res.success) throw new Error(res.error);
+      refreshLists();
+      toast(`Hidden: ${p.tag_a} · ${p.tag_b}`, {
+        action: { label: "Undo", onClick: () => void restore(p.tag_a, p.tag_b) },
+      });
+    } catch (err) {
+      console.error(err);
+      toast.error("Couldn't hide that pair");
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   const leave = () => {
     setActive(null);
@@ -346,9 +433,24 @@ const TagOverlapReview = () => {
     );
   }
 
-  const pairs: TagOverlapPair[] = sortPairs(
-    (data ?? []).filter((p) => p.to_review > 0),
-    sort,
+  const all = data ?? [];
+  const threshold = closenessThreshold(all);
+  const { likely, distinct } = splitByCloseness(
+    all.filter((p) => p.to_review > 0),
+    threshold,
+  );
+  const likelyPairs = sortPairs(likely, sort);
+  const distinctPairs = sortPairs(distinct, sort);
+  const hidden: DismissedPair[] = hiddenData ?? [];
+
+  const row = (p: TagOverlapPair) => (
+    <PairRow
+      key={`${p.tag_a}|${p.tag_b}`}
+      pair={p}
+      busy={busyKey === `${p.tag_a}|${p.tag_b}`}
+      onReview={() => setActive({ a: p.tag_a, b: p.tag_b })}
+      onDistinct={() => void markDistinct(p)}
+    />
   );
 
   return (
@@ -356,7 +458,7 @@ const TagOverlapReview = () => {
       <p className="mb-3 text-sm text-muted-foreground">
         Tag pairs that often sit on the same highlight. Review one highlight at a time.
       </p>
-      <div className="mb-4 flex items-center gap-2" role="group" aria-label="Sort pairs">
+      <div className="mb-2 flex items-center gap-2" role="group" aria-label="Sort pairs">
         <span className="text-xs text-muted-foreground">Sort by</span>
         <Button size="sm" variant={sort === "overlap" ? "default" : "outline"} onClick={() => chooseSort("overlap")} className="h-9">
           % overlap
@@ -365,36 +467,59 @@ const TagOverlapReview = () => {
           Most shared
         </Button>
       </div>
-      {pairs.length === 0 ? (
+      <p className="mb-4 text-xs text-muted-foreground">
+        {threshold === null
+          ? "No closeness scores yet, so every pair is listed as likely redundant."
+          : `Split at closeness ${threshold.toFixed(3)}${DISTINCT_THRESHOLD === "median" ? " (the median)" : ""}. Closeness compares what each tag means outside the highlights they share; pairs with too few other highlights count as likely redundant.`}
+      </p>
+
+      <h3 className="mb-2 text-sm font-medium text-foreground">Likely redundant ({likelyPairs.length})</h3>
+      {likelyPairs.length === 0 ? (
         <div className="rounded-lg border bg-card p-6 text-center text-sm text-muted-foreground">
           No pairs left to review.
         </div>
       ) : (
-        <div className="space-y-2">
-          {pairs.map((p) => (
-            <div
-              key={`${p.tag_a}|${p.tag_b}`}
-              className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="min-w-0 text-sm">
-                <p className="font-medium text-foreground break-words">
-                  {p.tag_a} ({p.count_a}) · {p.tag_b} ({p.count_b})
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {p.shared} shared · {sharePercent(p.share_of_smaller)}% of smaller · {p.to_review} left to review
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant={p.to_review < p.shared ? "default" : "outline"}
-                onClick={() => setActive({ a: p.tag_a, b: p.tag_b })}
-                className="h-10 shrink-0 sm:h-8"
+        <div className="space-y-2">{likelyPairs.map(row)}</div>
+      )}
+
+      {distinctPairs.length > 0 && (
+        <Collapsible className="mt-6">
+          <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg border bg-card px-3 py-2 text-left text-sm font-medium text-foreground">
+            Probably distinct ({distinctPairs.length})
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-2 space-y-2">{distinctPairs.map(row)}</CollapsibleContent>
+        </Collapsible>
+      )}
+
+      {hidden.length > 0 && (
+        <Collapsible className="mt-6">
+          <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg border bg-card px-3 py-2 text-left text-sm font-medium text-foreground">
+            Hidden pairs ({hidden.length})
+            <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          </CollapsibleTrigger>
+          <CollapsibleContent className="mt-2 space-y-2">
+            {hidden.map((h) => (
+              <div
+                key={`${h.tag_a}|${h.tag_b}`}
+                className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3"
               >
-                {p.to_review < p.shared ? "Continue" : "Review"}
-              </Button>
-            </div>
-          ))}
-        </div>
+                <p className="min-w-0 break-words text-sm text-foreground">
+                  {h.tag_a} · {h.tag_b}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busyKey === `${h.tag_a}|${h.tag_b}`}
+                  onClick={() => void restore(h.tag_a, h.tag_b)}
+                  className="h-10 shrink-0 sm:h-8"
+                >
+                  Restore
+                </Button>
+              </div>
+            ))}
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   );
