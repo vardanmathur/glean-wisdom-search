@@ -1,5 +1,30 @@
 ---
 
+## [2026-12-31] Glean — Fuzzy duplicates (v44), tag overlap closeness and distinct pairs (v45)
+
+**Mode**: Claude Code
+
+### What happened
+Read-only analysis of both backlog items first, then built them. Find Duplicates now finds partial highlights within ~20% edits (6 new pairs on glean.csv, 0 before) and Kindle import flags the same cases for review only (v44). Tag overlap review now ranks by closeness excluding shared highlights, with a "Probably distinct" section, a per-pair "Distinct — stop showing" with undo, and a Hidden pairs list; threshold fixed at 0.90 (v45).
+
+### Key decisions
+- Shared matching lives inside kindleImport.ts: a dry-run test requires that file to have no imports.
+- Fuzzy import flags run as a second pass and set fuzzy_match, so original decisions and the auto-skip rules are unchanged.
+- normaliseQuote untouched; new normaliseForMatch used for fuzzy matching and Find Duplicates.
+- New distinct-pair RPCs go through a loose wrapper until Lovable regenerates types.ts (generated file, not hand-edited).
+- Closeness threshold fixed at 0.90 since scores bunch at 0.87–0.94; mean-centring experiment backlogged.
+
+### Open threads
+- [ ] Run docs/sql/2026-12-31_tag_overlap_distinct.sql in the Lovable SQL editor, then the _preview.sql; check top 20 and where 0.90 splits
+- [ ] Publish glean-v44 and glean-v45 (confirm which is live); not confirmed that v43 ever was
+- [ ] Live-check Find Duplicates "Contained" pairs, import fuzzy flags, Distinct / Undo / Hidden pairs
+- [ ] Still open from earlier: search_logs duplicates SQL, failed-take retry card, Admin Studio Booked/Location, stale profile-dropdown version (hardcoded v21)
+
+### Artifacts
+- Commits 2e78724 (v44), the tag overlap commit (v45), and the 0.90 threshold commit; docs/sql/2026-12-31_*.sql; src/lib/{kindleImport,findDuplicateHighlights,tagOverlap}.ts
+
+---
+
 ## [2026-12-19] Glean — CLAUDE.md, engineering notes, versioning rule
 
 **Mode**: Claude Code
