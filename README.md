@@ -74,7 +74,7 @@ npm run dev
 - Edge functions deployed via Lovable only —
   Lovable owns the Supabase org
 - SW cache: bump CACHE_NAME in public/sw.js
-  for major releases (current: glean-v21)
+  for major releases (current: glean-v44)
 - search_logs table captures all searches —
   anonymous, fire-and-forget INSERT from SearchResults
 - Google Books API key stored as GOOGLE_BOOKS_API_KEY

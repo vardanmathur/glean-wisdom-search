@@ -303,6 +303,9 @@ export type StagingRowDraft = {
   my_notes: string | null;
   status: StagingStatus;
   duplicate_of_client_id: string | null; // refs another client_id in this batch (Level 1)
+  // Set when the only reason for the flag is a fuzzy containment match (about 20% edits). It is for review only and is
+  // never auto-resolved.
+  fuzzy_match?: boolean;
 };
 
 export type Detected = {
@@ -414,6 +417,32 @@ export function detectDuplicatesLevel1(highlights: ParsedHighlight[]): Detected 
     }
   }
 
+  // Second pass, only over rows the rules above left alone: one text sits inside another of the same book within
+  // ~20% edits. These are flagged for review only (fuzzy_match) and never auto-resolved, and the first pass's
+  // decisions are untouched.
+  const fuzzyTexts = new Map<StagingRowDraft, MatchText>();
+  const fuzzyTextOf = (d: StagingRowDraft) => {
+    let t = fuzzyTexts.get(d);
+    if (!t) fuzzyTexts.set(d, (t = prepareMatchText(d.quote)));
+    return t;
+  };
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    for (let i = 0; i < list.length; i++) {
+      const winner = list[i];
+      if (winner.status !== "pending") continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const candidate = list[j];
+        if (candidate.status !== "pending") continue;
+        if (!fuzzyContained(fuzzyTextOf(candidate), fuzzyTextOf(winner))) continue;
+        candidate.status = "near_duplicate";
+        candidate.duplicate_of_client_id = winner.client_id;
+        candidate.fuzzy_match = true;
+        flagged++;
+      }
+    }
+  }
+
   return { rows: drafts, exactDuplicatesRemoved: exactRemoved, flaggedCount: flagged };
 }
 
@@ -430,6 +459,7 @@ export type LibraryMatch = {
   scope: LibraryScope;
   sameTitle: boolean;
   exact: boolean; // the quote is identical to the library quote after normalising
+  fuzzy?: boolean; // only a fuzzy containment match (about 20% edits): flagged for review, never skipped
 };
 export type RawLibraryRow = {
   id: string;
@@ -485,9 +515,9 @@ export async function loadMatchPool(fetchPage: PoolPageFetcher, myId: string): P
 // Skipped by default: a shared match under the same book title, and an identical copy (after normalising) of one of
 // your own highlights under the same title. Anything else needs a decision.
 export function defaultReviewStatus(
-  match: Pick<LibraryMatch, "scope" | "sameTitle"> & { exact?: boolean }
+  match: Pick<LibraryMatch, "scope" | "sameTitle"> & { exact?: boolean; fuzzy?: boolean }
 ): "near_duplicate" | "skipped" {
-  if (!match.sameTitle) return "near_duplicate";
+  if (match.fuzzy || !match.sameTitle) return "near_duplicate";
   return match.scope === "shared" || match.exact ? "skipped" : "near_duplicate";
 }
 
@@ -506,7 +536,7 @@ export function autoResolveTruncated(drafts: StagingRowDraft[]): StagingRowDraft
   const byClient = new Map(drafts.map((d) => [d.client_id, d]));
   const resolved: StagingRowDraft[] = [];
   for (const d of drafts) {
-    if (d.status !== "near_duplicate" || !d.duplicate_of_client_id) continue;
+    if (d.status !== "near_duplicate" || !d.duplicate_of_client_id || d.fuzzy_match) continue;
     const winner = byClient.get(d.duplicate_of_client_id);
     if (winner && isTruncatedSave(d.quote, winner.quote)) {
       d.status = "skipped";
@@ -532,6 +562,14 @@ export function planReviewChange(versions: ReviewVersion[], action: ReviewAction
   });
 }
 
+// ----------------------------------------------------------------------------
+// Shared text matching (Kindle import and Admin Studio → Find Duplicates)
+//   normaliseQuote     the original normaliser. Exact-copy and truncated-save decisions use it.
+//   normaliseForMatch  normaliseQuote plus cleanup of what joining or exporting highlights leaves behind: elisions,
+//                      list markers, dash spacing and hyphenated line breaks.
+//   fuzzyContained     the shorter text matches the best-fitting stretch of the longer one within ~20% edits.
+// ----------------------------------------------------------------------------
+
 export function normaliseQuote(raw: string): string {
   return raw
     .normalize("NFKC")
@@ -542,6 +580,123 @@ export function normaliseQuote(raw: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+const SOFT_HYPHEN = String.fromCharCode(173);
+const LIST_MARKER = "[-\\u2013\\u2014\\u2022*\\u00B7\\u25AA\\u25CF\\u25E6]";
+
+const SOFT_HYPHEN_SPLIT = new RegExp(`(\\p{L})${SOFT_HYPHEN}\\s+(?=\\p{L})`, "gu"); // "inter\u00AD national"
+const HYPHEN_LINE_BREAK = /(\p{L})[-\u2010\u2011]\s*[\r\n]+\s*(?=\p{Ll})/gu; // "inter-\nnational"
+const BRACKETED_ELISION = /[[(]\s*(?:\.{2,}|\u2026|\. \. \.)\s*[\])]/gu; // [...]  (...)  […]
+const BARE_ELISION = /\u2026|\.{3,}/g;
+const LINE_START_MARKER = new RegExp(`(^|[\\r\\n])[ \\t]*${LIST_MARKER}[ \\t]+`, "g"); // "\n- item"
+const SENTENCE_THEN_MARKER = new RegExp(`([.!?:;\\u201D\\u2019"')\\]])\\s+${LIST_MARKER}\\s+(?=[\\p{L}\\p{N}"\\u201C\\u2018'(])`, "gu");
+
+export function normaliseForMatch(raw: string): string {
+  const cleaned = raw
+    .replace(SOFT_HYPHEN_SPLIT, "$1")
+    .replace(HYPHEN_LINE_BREAK, "$1")
+    .replace(BRACKETED_ELISION, " ")
+    .replace(BARE_ELISION, " ")
+    .replace(LINE_START_MARKER, "$1")
+    .replace(SENTENCE_THEN_MARKER, "$1 ");
+  // Dashes are already one character after normaliseQuote; make the spacing around them consistent too.
+  return normaliseQuote(cleaned).replace(/\s*-\s*/g, "-");
+}
+
+// ---------- fuzzy containment ----------
+
+export const FUZZY_MAX_EDIT_FRACTION = 0.2;
+export const FUZZY_MIN_CHARS = 20;
+// Texts of nearly the same length are the near-identical case, not "one sits inside the other".
+const FUZZY_MIN_LENGTH_RATIO = 1.1;
+
+export interface MatchText {
+  norm: string;
+  grams: Uint16Array;
+}
+
+// Own counter table for the fuzzy prefilter: the shared gramTable is in use by callers while they loop.
+const fuzzyTable = new Uint16Array(65536);
+let fuzzyTouched = new Int32Array(1024);
+
+// For text that has already been through normaliseForMatch.
+export function matchTextFromNorm(norm: string): MatchText {
+  return { norm, grams: trigramBuckets(norm) };
+}
+
+export function prepareMatchText(raw: string): MatchText {
+  return matchTextFromNorm(normaliseForMatch(raw));
+}
+
+export function maxFuzzyEdits(shorterLength: number): number {
+  return Math.floor(shorterLength * FUZZY_MAX_EDIT_FRACTION);
+}
+
+// Trigrams of `haystack` that also occur in `needle`, counted with multiplicity. Stops early once `needed` is out of reach.
+function sharedTrigrams(needle: Uint16Array, haystack: Uint16Array, needed: number): number {
+  for (let i = 0; i < needle.length; i++) fuzzyTable[needle[i]]++;
+  if (fuzzyTouched.length < haystack.length) fuzzyTouched = new Int32Array(haystack.length);
+  let touched = 0;
+  const len = haystack.length;
+  for (let i = 0; i < len; i++) {
+    const b = haystack[i];
+    if (fuzzyTable[b] > 0) {
+      fuzzyTable[b]--;
+      fuzzyTouched[touched++] = b;
+    } else if (touched + (len - i - 1) < needed) break;
+  }
+  for (let i = 0; i < touched; i++) fuzzyTable[fuzzyTouched[i]]++; // put back what was ticked off
+  for (let i = 0; i < needle.length; i++) fuzzyTable[needle[i]]--; // empty the table again
+  return touched;
+}
+
+// True when some stretch of `hay` is within maxEdits edits of `needle` (Sellers' approximate substring match, with
+// Ukkonen's cutoff: cells already above maxEdits can never come back, so each column only computes the rows still in play).
+export function containsWithin(needle: string, hay: string, maxEdits: number): boolean {
+  const m = needle.length;
+  if (m <= maxEdits) return true;
+  const over = maxEdits + 1;
+  let prev = new Int32Array(m + 2);
+  let cur = new Int32Array(m + 2);
+  for (let i = 0; i <= m; i++) prev[i] = Math.min(i, over);
+  let active = Math.min(m, maxEdits); // last row whose value is <= maxEdits
+  for (let j = 1; j <= hay.length; j++) {
+    cur[0] = 0; // a match may start anywhere in the longer text
+    const c = hay.charCodeAt(j - 1);
+    const last = Math.min(m, active + 1);
+    let newActive = 0;
+    for (let i = 1; i <= last; i++) {
+      const sub = prev[i - 1] + (needle.charCodeAt(i - 1) === c ? 0 : 1);
+      const del = prev[i] + 1;
+      const ins = cur[i - 1] + 1;
+      let v = sub < del ? (sub < ins ? sub : ins) : del < ins ? del : ins;
+      if (v > over) v = over;
+      cur[i] = v;
+      if (v <= maxEdits) newActive = i;
+    }
+    if (newActive === m) return true;
+    if (last < m) cur[last + 1] = over; // rows below the cutoff count as "too far"
+    active = newActive;
+    const t = prev;
+    prev = cur;
+    cur = t;
+  }
+  return false;
+}
+
+// True when the shorter of the two texts matches a stretch of the longer one within ~20% edits (of the shorter text's
+// length). Order of the arguments does not matter. Needs the shorter text to be at least `minChars` characters and the
+// longer one to be clearly longer.
+export function fuzzyContained(a: MatchText, b: MatchText, minChars: number = FUZZY_MIN_CHARS): boolean {
+  const [s, l] = a.norm.length <= b.norm.length ? [a, b] : [b, a];
+  const m = s.norm.length;
+  if (m < minChars || l.norm.length < m * FUZZY_MIN_LENGTH_RATIO) return false;
+  const k = maxFuzzyEdits(m);
+  // q-gram lemma: a stretch within k edits of the shorter text shares at least (m - 2) - 3k trigrams with it.
+  const needed = m - 2 - 3 * k;
+  if (needed > 0 && sharedTrigrams(s.grams, l.grams, needed) < needed) return false;
+  return containsWithin(s.norm, l.norm, k);
 }
 
 // Exact edit distance when it is <= maxDist, otherwise maxDist + 1. Banded, with early exit.
@@ -633,7 +788,7 @@ function quotesMatch(a: string, b: string, minContained: number, gb: Uint16Array
   return 1 - dist / maxLen > 0.85;
 }
 
-type PreparedLib = { lib: LibraryHighlight; norm: string; titleKey: string; grams: Uint16Array };
+type PreparedLib = { lib: LibraryHighlight; norm: string; titleKey: string; grams: Uint16Array; text?: MatchText };
 
 export function matchAgainstLibrary(
   drafts: StagingRowDraft[],
@@ -660,6 +815,7 @@ export function matchAgainstLibrary(
     if (a.length === 0) continue;
     const titleKey = draft.book_title.toLowerCase();
     const ga = trigramBuckets(a);
+    let hitFound = false;
     loadGramTable(ga);
     try {
       // Your library first, then shared. Same title uses the original rules; any title needs a longer contained text.
@@ -678,11 +834,37 @@ export function matchAgainstLibrary(
             sameTitle: !!sameTitleHit,
             exact: hit.norm === a,
           });
+          hitFound = true;
           break;
         }
       }
     } finally {
       clearGramTable(ga); // the shared table is always left empty
+    }
+    if (hitFound) continue;
+
+    // Nothing matched under the rules above. Last look: the draft sits inside a library highlight of the same book
+    // (or the other way round) within ~20% edits. This only flags the draft for review; it is never skipped.
+    let draftText: MatchText | null = null;
+    for (const scope of ["library", "shared"] as const) {
+      for (const p of byTitle[scope].get(titleKey) ?? []) {
+        draftText ??= prepareMatchText(draft.quote);
+        p.text ??= prepareMatchText(p.lib.quote);
+        if (fuzzyContained(draftText, p.text)) {
+          matches.set(draft.client_id, {
+            highlight_id: p.lib.id,
+            book_title: p.lib.book_title,
+            quote: p.lib.quote,
+            scope,
+            sameTitle: true,
+            exact: false,
+            fuzzy: true,
+          });
+          hitFound = true;
+          break;
+        }
+      }
+      if (hitFound) break;
     }
   }
   return matches;

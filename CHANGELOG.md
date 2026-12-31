@@ -2,6 +2,24 @@
 
 Notable changes to Glean, newest first. One entry per work session; group by what changed, not by file.
 
+## 2026-12-31 — Fuzzy Partial Matches (glean-v44)
+
+### Shipped
+- Added: Admin Studio → Find Duplicates now finds a shorter highlight that sits
+  inside a longer one of the same book even when the texts differ a little:
+  stray list markers ("- "), `[...]` or … where pieces were joined, an inserted
+  attribution, or a KOReader soft-hyphen split. Up to about 20% edits, shorter
+  text at least 20 characters. They show as "Contained", keep-the-longer default
+- Changed: contained matches inside one book now start at 20 characters (was 30);
+  other-book matches stay exact-only at 30
+- Added: Kindle import flags the same kind of partial for review, against your
+  library and within the file. It never skips or auto-resolves it; auto-skip
+  stays limited to identical copies and truncated saves
+- Added: one shared cleanup for these comparisons (removes elisions and list
+  markers, evens out dash spacing, joins hyphenated line breaks) in
+  src/lib/kindleImport.ts. normaliseQuote itself is unchanged
+- Changed: service worker cache bumped to glean-v44
+
 ## 2026-12-19 — Glean's Take Retry, Search Logged Once
 
 ### Shipped

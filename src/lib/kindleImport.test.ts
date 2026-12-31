@@ -275,7 +275,13 @@ describe("matchAgainstLibrary: same decisions as the original rules", () => {
       const len = 8 + Math.floor(rand() * 150);
       const a = randomLetters(rand, len);
       const b = n % 5 === 0 ? randomLetters(rand, len) : mutate(rand, a, Math.floor(rand() * len * 0.3));
-      const got = !!matchOf(draft(a), [lib("x", b)]);
+      const m = matchOf(draft(a), [lib("x", b)]);
+      // A fuzzy containment flag (about 20% edits, for review only) is an addition on top of the original rule.
+      if (m?.fuzzy) {
+        expect(originalRule(a, b)).toBe(false);
+        continue;
+      }
+      const got = !!m;
       expect(got).toBe(originalRule(a, b));
       if (got) matches++;
     }
@@ -611,6 +617,12 @@ describe("detectDuplicatesLevel1: banded distance and trigram filter keep every 
       expected.forEach((e, i) => {
         const a = actual[i];
         expect(a.quote).toBe(e.quote);
+        if (a.fuzzy_match) {
+          // the second, fuzzy pass only adds flags on rows the original rules left pending
+          expect(e.status).toBe("pending");
+          expect(a.status).toBe("near_duplicate");
+          return;
+        }
         expect(a.status).toBe(e.status);
         expect(a.duplicate_of_client_id ? indexOf.get(a.duplicate_of_client_id) : -1).toBe(e.winner);
         if (e.status === "near_duplicate") flagged++;
@@ -1135,5 +1147,89 @@ describe("escapeLikePattern", () => {
 
   it("leaves a plain title unchanged", () => {
     expect(escapeLikePattern("Plain Book Title: A Subtitle")).toBe("Plain Book Title: A Subtitle");
+  });
+});
+
+describe("fuzzy containment flags for review and never skips", () => {
+  const whole =
+    "Keep these rules in mind:\n- Trim the wick before every evening.\n- Check the glass for salt and soot each morning.\n- Log the oil level and the weather at dusk.\n- Never leave the lamp room unattended during a storm.";
+  const partial = "Check the glass for salt and soot each morning. Log the oil level and the weather at dusk.";
+
+  it("matchAgainstLibrary: a partial of a library highlight in the same book is flagged, marked fuzzy and not exact", () => {
+    const m = matchOf(draft(partial), [lib("L1", whole)]);
+    expect(m).toMatchObject({ highlight_id: "L1", sameTitle: true, exact: false, fuzzy: true, scope: "library" });
+  });
+
+  it("matchAgainstLibrary: the other way round (library holds the partial) is flagged too", () => {
+    const m = matchOf(draft(whole), [lib("L1", partial)]);
+    expect(m).toMatchObject({ highlight_id: "L1", fuzzy: true });
+  });
+
+  it("matchAgainstLibrary: never fuzzy across book titles", () => {
+    expect(matchOf(draft(partial, "Book A"), [lib("L1", whole, "Book B")])).toBeUndefined();
+  });
+
+  it("matchAgainstLibrary: a stray character is tolerated, different quotes sharing a phrase are not", () => {
+    expect(matchOf(draft(partial.replace("level", "leve1")), [lib("L1", whole)])?.fuzzy).toBe(true);
+    const phrase = "patience is a lantern for the long night";
+    const a = `Be steady in small things, because ${phrase}, and the keeper who forgets it loses his way before dawn.`;
+    const b =
+      "Courage is rarely loud and it rarely announces itself. Most harbours were built by people who simply kept going when nobody was looking. They ate badly, slept little and wrote almost nothing down. Even so, " +
+      phrase +
+      " but it never replaced the wise decision to leave early. The ledgers show that the safest ships were the ones that sailed on time and carried more rope than they needed.";
+    expect(matchOf(draft(a), [lib("L1", b)])).toBeUndefined();
+  });
+
+  it("matchAgainstLibrary: the existing rules still decide first, so exact and near copies are not marked fuzzy", () => {
+    expect(matchOf(draft(partial), [lib("L1", partial)])).toMatchObject({ exact: true });
+    expect(matchOf(draft(partial), [lib("L1", partial)])?.fuzzy).toBeUndefined();
+    expect(matchOf(draft(partial), [lib("L1", partial + " More words here too.")])?.fuzzy).toBeUndefined(); // exact containment
+  });
+
+  it("defaultReviewStatus: a fuzzy match is never skipped, not even a shared one", () => {
+    expect(defaultReviewStatus({ scope: "shared", sameTitle: true, exact: false, fuzzy: true })).toBe("near_duplicate");
+    expect(defaultReviewStatus({ scope: "library", sameTitle: true, exact: true, fuzzy: true })).toBe("near_duplicate");
+    // unchanged for everything else
+    expect(defaultReviewStatus({ scope: "shared", sameTitle: true, exact: false })).toBe("skipped");
+    expect(defaultReviewStatus({ scope: "library", sameTitle: true, exact: true })).toBe("skipped");
+    expect(defaultReviewStatus({ scope: "library", sameTitle: true, exact: false })).toBe("near_duplicate");
+  });
+
+  it("matchAgainstLibrary: a fuzzy hit in a shared highlight ends as near_duplicate, not skipped", () => {
+    const m = matchOf(draft(partial), [lib("S1", whole, "Book A", "shared")])!;
+    expect(m.scope).toBe("shared");
+    expect(defaultReviewStatus(m)).toBe("near_duplicate");
+  });
+
+  it("detectDuplicatesLevel1: flags a fuzzy partial in the same file, marked fuzzy_match", () => {
+    const detected = detectDuplicatesLevel1(attachNotesAndFilter([highlight(whole, 0), highlight(partial, 10)]));
+    const loser = detected.rows.find((r) => r.quote === partial)!;
+    const winner = detected.rows.find((r) => r.quote === whole)!;
+    expect(loser.status).toBe("near_duplicate");
+    expect(loser.duplicate_of_client_id).toBe(winner.client_id);
+    expect(loser.fuzzy_match).toBe(true);
+    expect(winner.status).toBe("pending");
+    expect(detected.flaggedCount).toBe(1);
+  });
+
+  it("detectDuplicatesLevel1: rows the old rules flag are unchanged and not marked fuzzy", () => {
+    const full = "Lanterns are the slow ledger of evening harbours and they reward attention across seasons";
+    const detected = detectDuplicatesLevel1(attachNotesAndFilter([highlight(full, 0), highlight("Lanterns are the slow ledger", 10)]));
+    const loser = detected.rows.find((r) => r.quote === "Lanterns are the slow ledger")!;
+    expect(loser.status).toBe("near_duplicate");
+    expect(loser.fuzzy_match).toBeUndefined();
+  });
+
+  it("autoResolveTruncated never skips a fuzzy flag, even when the text happens to start the longer one", () => {
+    // The raw texts differ in case, so the old rules miss it; normalised, the short one is a prefix of the long one.
+    const long = "THE KEEPERS LEARN PATIENCE BEFORE THEY LEARN ANYTHING ELSE ABOUT THE SEA, and the sea teaches them the rest over many winters at the point.";
+    const short = "the keepers learn patience before they learn anything else about the sea";
+    expect(isTruncatedSave(short, long)).toBe(true);
+    const detected = detectDuplicatesLevel1(attachNotesAndFilter([highlight(long, 0), highlight(short, 10)]));
+    const flagged = detected.rows.find((r) => r.quote === short)!;
+    expect(flagged.status).toBe("near_duplicate");
+    expect(flagged.fuzzy_match).toBe(true);
+    expect(autoResolveTruncated(detected.rows)).toEqual([]);
+    expect(flagged.status).toBe("near_duplicate");
   });
 });

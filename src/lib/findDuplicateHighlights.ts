@@ -1,9 +1,10 @@
-import { levenshteinWithin, normaliseQuote } from "@/lib/kindleImport";
+import { fuzzyContained, levenshteinWithin, matchTextFromNorm, normaliseForMatch, type MatchText } from "@/lib/kindleImport";
 
 // Finds likely duplicate highlights in a library. Pure; the admin Studio feeds it the rows.
+// Texts are compared after normaliseForMatch (the same cleanup Kindle import uses for fuzzy matches).
 //   near_identical  same book; normalised texts equal, or within a small edit distance
-//   contained       same book; the shorter text (>= 30 chars) sits anywhere inside the longer one
-//   other_book      different book; texts equal or contained (informational)
+//   contained       same book; the shorter text (>= 20 chars) sits inside the longer one, exactly or within ~20% edits
+//   other_book      different book; texts equal or exactly contained (>= 30 chars; informational)
 
 export type DuplicateKind = "near_identical" | "contained" | "other_book";
 
@@ -22,7 +23,8 @@ export interface DuplicatePair {
   second: string;
 }
 
-export const MIN_CONTAINED_CHARS = 30;
+export const MIN_CONTAINED_CHARS = 30; // other-book pairs: exact containment only
+export const MIN_CONTAINED_CHARS_SAME_BOOK = 20; // same book: also matched fuzzily
 const MAX_EDIT_FRACTION = 0.03;
 const MAX_EDIT_DISTANCE = 10;
 
@@ -42,6 +44,7 @@ interface Prepared {
   book: string | null;
   norm: string;
   time: number;
+  text?: MatchText; // trigrams for the fuzzy check, built on first use
 }
 
 const byAge = (a: Prepared, b: Prepared): number => a.time - b.time || (a.id < b.id ? -1 : 1);
@@ -49,7 +52,7 @@ const byAge = (a: Prepared, b: Prepared): number => a.time - b.time || (a.id < b
 export function findDuplicatePairs(rows: DuplicateCandidate[]): DuplicatePair[] {
   const prepared: Prepared[] = [];
   for (const r of rows) {
-    const norm = normaliseQuote(r.quote ?? "");
+    const norm = normaliseForMatch(r.quote ?? "");
     if (!norm) continue;
     const time = Date.parse(r.created_at);
     prepared.push({ id: r.id, book: r.book_id, norm, time: Number.isFinite(time) ? time : 0 });
@@ -64,17 +67,24 @@ export function findDuplicatePairs(rows: DuplicateCandidate[]): DuplicatePair[] 
       const l = prepared[j];
       const sameBook = s.book !== null && s.book === l.book;
       const equal = s.norm === l.norm;
-      const contained = !equal && s.norm.length >= MIN_CONTAINED_CHARS && l.norm.includes(s.norm);
+      const exactContained = !equal && l.norm.includes(s.norm);
+      const contained = exactContained && s.norm.length >= MIN_CONTAINED_CHARS;
 
       if (sameBook) {
         if (equal) {
           pairs.push(olderFirst("near_identical", s, l));
-        } else if (contained) {
+        } else if (exactContained && s.norm.length >= MIN_CONTAINED_CHARS_SAME_BOOK) {
           pairs.push({ kind: "contained", first: s.id, second: l.id });
         } else {
           const max = editThreshold(l.norm.length);
           if (max > 0 && l.norm.length - s.norm.length <= max && levenshteinWithin(s.norm, l.norm, max) <= max) {
             pairs.push(olderFirst("near_identical", s, l));
+          } else if (s.norm.length >= MIN_CONTAINED_CHARS_SAME_BOOK) {
+            s.text ??= matchTextFromNorm(s.norm);
+            l.text ??= matchTextFromNorm(l.norm);
+            if (fuzzyContained(s.text, l.text, MIN_CONTAINED_CHARS_SAME_BOOK)) {
+              pairs.push({ kind: "contained", first: s.id, second: l.id });
+            }
           }
         }
       } else if (equal) {

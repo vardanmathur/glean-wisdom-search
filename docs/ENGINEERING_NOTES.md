@@ -9,7 +9,7 @@ Project-specific rules and gotchas. Each entry: what happened, the date, and the
 4. Test on https://glean-wisdom-from-books.lovable.app, on a phone too (it is used as a PWA).
 
 ## Versioning (from 2026-12-19)
-**Rule:** the app version is the service worker cache name in `public/sw.js` (`CACHE_NAME = 'glean-vN'`, currently `glean-v43`). Each approved change that ships bumps N by one, in the same commit as the change. The CHANGELOG entry records the new `glean-vN`, and the commit message ends with `(vN)`, e.g. `fix: log each search once (v44)`. Docs-only commits and commits that don't ship to users don't bump. Bumping also makes installed PWAs drop the old cache. The profile dropdown (Navbar.tsx, below Sign out) shows a version, but it is hardcoded `v21` and out of step with `CACHE_NAME`; fixing that is in BACKLOG.md.
+**Rule:** the app version is the service worker cache name in `public/sw.js` (`CACHE_NAME = 'glean-vN'`, currently `glean-v44`). Each approved change that ships bumps N by one, in the same commit as the change. The CHANGELOG entry records the new `glean-vN`, and the commit message ends with `(vN)`, e.g. `fix: log each search once (v45)`. Docs-only commits and commits that don't ship to users don't bump. Bumping also makes installed PWAs drop the old cache. The profile dropdown (Navbar.tsx, below Sign out) shows a version, but it is hardcoded `v21` and out of step with `CACHE_NAME`; fixing that is in BACKLOG.md.
 
 ## Gotchas
 
@@ -24,6 +24,14 @@ Project-specific rules and gotchas. Each entry: what happened, the date, and the
 ### Drizzle migration SQL was the only copy of two functions (discovered 2026-12-19)
 **What happened:** removing drizzle would have deleted the only repo copy of `backlog_items` and `merge_books`.
 **Rule:** keep hand-run SQL as records in `docs/sql/` before deleting its source.
+
+### kindleImport.ts must stay import-free (discovered 2026-12-31)
+**What happened:** the fuzzy matching was first written as a separate `quoteMatch.ts` that kindleImport.ts imported. `src/test/kindleImport.dryrun.test.ts` fails when the lib has any import, because the dry run must not be able to reach Supabase, React or the DOM.
+**Rule:** shared matching code (normalisers, fuzzy containment) lives inside `src/lib/kindleImport.ts`; other files import from it, never the other way round.
+
+### Fuzzy flags must not change the original import decisions (discovered 2026-12-31)
+**What happened:** a fuzzy flag set inside the first Level 1 loop changed which rows could act as winners, so later decisions moved and the row-for-row parity test failed.
+**Rule:** fuzzy matching runs as a second pass over rows still `pending`, and sets `fuzzy_match` so `autoResolveTruncated` and `defaultReviewStatus` never skip it.
 
 ## Manual SQL steps
 ### 2026-12-19: search_logs duplicates check

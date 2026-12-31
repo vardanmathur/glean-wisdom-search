@@ -2,7 +2,7 @@
 
 The master backlog. Lists only what is genuinely outstanding; shipped items move to CHANGELOG.md. The in-app Inbox (/admin/backlog) is an inbox, not a second backlog: it is my own to-do list and is not synced with BACKLOG.md.
 
-Last updated: 2026-12-19
+Last updated: 2026-12-31
 Status: `[ ]` todo · `[~]` in progress / partial · `[x]` done (prune at session close) · `[-]` deferred / won't do
 Priority: P1 high · P2 · P3 low
 
@@ -56,6 +56,8 @@ Small items stay one line. Bugs and non-trivial items use finding / risk / direc
 - [ ] P3 — Delete a book's cached cover files from the covers bucket when the book is deleted or merged away
 ### Kindle import
 - [ ] P3 — Carry a note from a skipped duplicate to the kept copy
+- [ ] P3 — Keep "Not a duplicate" decisions in the database instead of this browser's localStorage, so they follow you across devices and Kindle import can respect them
+- [ ] P3 — Find Duplicates shows no highlighted overlap for fuzzy "Contained" pairs (the marker only works on verbatim text). Could mark the best-fitting stretch
 - [ ] P3 — Try the cleaned master clippings file after a few more small imports
 - [ ] P3 — Review screen: "will be added to existing book" line and author-mismatch warning
 ### Tags
@@ -94,6 +96,7 @@ Small items stay one line. Bugs and non-trivial items use finding / risk / direc
 
 ## Manual steps owed
 Shipped, needs a look on the live site.
+- [ ] After glean-v44: open Admin Studio → Find Duplicates and check the new "Contained" pairs; on the next Kindle import check that fuzzy partials arrive flagged for review, not skipped
 - [ ] Check on the next Kindle import: My Studio links and alias suggestions
 - [ ] Check Admin Studio "Least shown / Most shown in Inspire" sorts on live data (ordering by the embedded stats column is untested); fall back to a small view if not
 - [ ] Check desktop Admin Books clicks (whole-card targets)

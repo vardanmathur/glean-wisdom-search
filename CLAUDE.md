@@ -15,7 +15,7 @@ Glean is a personal wisdom search app over Vardan's book highlights (100+ books)
 - Never `select("*")` on `highlights`: the 768d `embedding` column kills performance.
 - Tags are stored Title Case; display transforms only at render.
 - Book rows are inserted at highlight save time only, never during ISBN lookup (prevents orphaned books).
-- Versioning: the app version is `CACHE_NAME` in `public/sw.js` (currently `glean-v43`). Bump it by one for each approved change that ships, in the same commit; commit message ends `(vN)`. Details in `docs/ENGINEERING_NOTES.md`.
+- Versioning: the app version is `CACHE_NAME` in `public/sw.js` (currently `glean-v44`). Bump it by one for each approved change that ships, in the same commit; commit message ends `(vN)`. Details in `docs/ENGINEERING_NOTES.md`.
 - `search_logs` is anonymous, fire-and-forget; each search is logged once, inside the query function.
 - Google Books key lives in the `GOOGLE_BOOKS_API_KEY` Supabase secret, used server-side only (`find-book-covers`).
 - The in-app Inbox (`/admin/backlog`) is a personal inbox, not synced with BACKLOG.md.

@@ -53,10 +53,16 @@ describe("findDuplicatePairs: same book", () => {
     expect(findDuplicatePairs([short, long])).toEqual([{ kind: "contained", first: "short", second: "long" }]);
   });
 
-  it("ignores contained text under 30 characters", () => {
-    const short = row("lazy dog while the rest", "b1");
+  it("ignores contained text under 20 characters in the same book", () => {
+    const short = row("lazy dog while the", "b1");
     const long = row(LONG, "b1");
     expect(findDuplicatePairs([short, long])).toEqual([]);
+  });
+
+  it("finds contained text of 20 to 29 characters in the same book", () => {
+    const short = row("lazy dog while the rest", "b1", "2026-01-01T00:00:00Z", "short");
+    const long = row(LONG, "b1", "2026-01-01T00:00:00Z", "long");
+    expect(findDuplicatePairs([short, long])).toEqual([{ kind: "contained", first: "short", second: "long" }]);
   });
 
   it("does not pair unrelated highlights", () => {
@@ -201,5 +207,90 @@ describe("shouldMoveBookmark", () => {
   it("does nothing when the deleted copy was never saved", () => {
     expect(shouldMoveBookmark([], "gone", "kept")).toBe(false);
     expect(shouldMoveBookmark(["something-else"], "gone", "kept")).toBe(false);
+  });
+});
+
+describe("findDuplicatePairs: fuzzy containment (same book)", () => {
+  const PASSAGE =
+    "Keep these rules in mind:\n- Trim the wick before every evening.\n- Check the glass for salt and soot each morning.\n- Log the oil level and the weather at dusk.\n- Never leave the lamp room unattended during a storm.";
+  const PARTIAL = "Check the glass for salt and soot each morning. Log the oil level and the weather at dusk.";
+
+  it("finds a partial that only differs from the longer text by stray list markers, labelled contained", () => {
+    const partial = row(PARTIAL, "b1", "2026-02-01T00:00:00Z", "partial");
+    const whole = row(PASSAGE, "b1", "2026-01-01T00:00:00Z", "whole");
+    const pairs = findDuplicatePairs([whole, partial]);
+    expect(pairs).toEqual([{ kind: "contained", first: "partial", second: "whole" }]);
+    expect(defaultKeepId(pairs[0])).toBe("whole"); // the longer text is kept by default
+  });
+
+  it("finds a partial where [...] marks joined pieces", () => {
+    const whole = row(
+      "Lanterns outlast almost every other kind of light because [...] the keepers trim them every single evening without fail.",
+      "b1",
+      "2026-01-01T00:00:00Z",
+      "whole",
+    );
+    const partial = row(
+      "Lanterns outlast almost every other kind of light because they are simple and the keepers trim them every single evening without fail.",
+      "b1",
+      "2026-01-01T00:00:00Z",
+      "partial",
+    );
+    // "contained" always means shorter text first, longer second; here the text with [...] is the shorter one
+    expect(findDuplicatePairs([whole, partial])).toEqual([{ kind: "contained", first: "whole", second: "partial" }]);
+    const wholePlus = row(whole.quote + " Nobody forgets to, not even in a storm.", "b1", "2026-01-01T00:00:00Z", "whole2");
+    expect(findDuplicatePairs([wholePlus, partial])).toEqual([{ kind: "contained", first: "partial", second: "whole2" }]);
+  });
+
+  it("finds a short line inside a long passage with one stray character", () => {
+    const passage = row(
+      "The night shift begins at dusk. Climb the stairs slowly and carry the spare wicks in the left pocket. Always log the oil level. Then wipe the lens, wind the clockwork, and wait for the first ships to pass the point.",
+      "b1",
+      "2026-01-01T00:00:00Z",
+      "passage",
+    );
+    const line = row("Always log the oil leve1.", "b1", "2026-01-01T00:00:00Z", "line");
+    expect(findDuplicatePairs([passage, line])).toEqual([{ kind: "contained", first: "line", second: "passage" }]);
+  });
+
+  it("finds a KOReader soft-hyphen split inside the Kindle text", () => {
+    const hy = String.fromCharCode(173);
+    const koreader = row(`The lan${hy} tern keepers learn pa${hy}tience before they learn any${hy}\nthing else about the sea.`, "b1", "2026-01-01T00:00:00Z", "kor");
+    const kindle = row(
+      "At the point station, the lantern keepers learn patience before they learn anything else about the sea, and the sea teaches the rest.",
+      "b1",
+      "2026-01-01T00:00:00Z",
+      "kin",
+    );
+    expect(findDuplicatePairs([kindle, koreader])).toEqual([{ kind: "contained", first: "kor", second: "kin" }]);
+  });
+
+  it("does not pair different quotes that share a phrase", () => {
+    const phrase = "patience is a lantern for the long night";
+    const a = row(`Be steady in small things, because ${phrase}, and the keeper who forgets it loses his way before dawn.`, "b1");
+    const b = row(
+      "Courage is rarely loud and it rarely announces itself. Most harbours were built by people who simply kept going when nobody was looking. They ate badly, slept little and wrote almost nothing down. Even so, " +
+        phrase +
+        " but it never replaced the wise decision to leave early. The ledgers show that the safest ships were the ones that sailed on time and carried more rope than they needed, which is dull and true.",
+      "b1",
+    );
+    expect(findDuplicatePairs([a, b])).toEqual([]);
+  });
+
+  it("does not apply the fuzzy match across books", () => {
+    const typo = PARTIAL.replace("level", "leve1");
+    expect(findDuplicatePairs([row(typo, "b1"), row(PASSAGE, "b2")])).toEqual([]); // fuzzy only: not reported
+    expect(findDuplicatePairs([row(typo, "b1"), row(PASSAGE, "b1")]).map((p) => p.kind)).toEqual(["contained"]); // same book: reported
+    expect(findDuplicatePairs([row(typo, "b1"), row(PASSAGE, null)])).toEqual([]);
+  });
+
+  it("reports exact containment across books as other_book even when a list marker was in the way", () => {
+    expect(findDuplicatePairs([row(PARTIAL, "b1"), row(PASSAGE, "b2")]).map((p) => p.kind)).toEqual(["other_book"]);
+  });
+
+  it("still reports exact containment across books as other_book", () => {
+    const short = row("jumps over the lazy dog while the rest of the village", "b1", "2026-01-01T00:00:00Z", "short");
+    const long = row(LONG + " and the night goes on", "b2", "2026-01-01T00:00:00Z", "long");
+    expect(findDuplicatePairs([short, long])).toEqual([{ kind: "other_book", first: "short", second: "long" }]);
   });
 });
