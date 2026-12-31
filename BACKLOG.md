@@ -61,8 +61,9 @@ Small items stay one line. Bugs and non-trivial items use finding / risk / direc
 - [ ] P3 — Try the cleaned master clippings file after a few more small imports
 - [ ] P3 — Review screen: "will be added to existing book" line and author-mismatch warning
 ### Tags
-- [ ] P3 — Once the SQL has run and Lovable has regenerated types.ts: switch fetchDismissedPairs / dismissPair / restorePair in src/lib/tagOverlap.ts from the loose rpc call to typed supabase.rpc, and replace `DISTINCT_THRESHOLD = "median"` with the number the page shows
+- [ ] P3 — Once the SQL has run and Lovable has regenerated types.ts: switch fetchDismissedPairs / dismissPair / restorePair in src/lib/tagOverlap.ts from the loose rpc call to typed supabase.rpc
 - [ ] P2 — Shared addTag() hook to replace the four copies
+- [ ] P3 — Tag closeness experiment: mean-centre highlight fingerprints before computing tag centroids in tag_overlap_pairs (subtract the average fingerprint of all highlights), so the shared 'wisdom' flavour stops bunching closeness scores at 0.87–0.94. SQL-only change; compare with the preview query before switching, then re-pick the threshold. Try if review often misplaces pairs.
 - [ ] P2 — Make src/lib/normaliseTags.ts read from the public.tags table instead of tags.ts
 - [ ] P3 — Drop the unused database functions merge_tags, preview_tag_merge and suggest_tags_for_quote (no code calls them)
 - [ ] P2 — Work through the Overlap review pairs (Tag Management) one highlight at a time

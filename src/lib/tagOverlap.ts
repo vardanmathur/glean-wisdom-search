@@ -239,9 +239,9 @@ export function sortPairs(pairs: TagOverlapPair[], mode: PairSort): TagOverlapPa
 
 // ---------- how close two tags are in meaning ----------
 
-// Pairs below this closeness (centroid cosine, shared highlights left out) go under "Probably distinct". "median"
-// starts it at the median closeness of the pairs on screen; replace it with a number once you have settled on one.
-export const DISTINCT_THRESHOLD: number | "median" = "median";
+// Pairs below this closeness (centroid cosine, shared highlights left out) go under "Probably distinct". Fixed at 0.90;
+// "median" would use the median closeness of the pairs on screen instead.
+export const DISTINCT_THRESHOLD: number | "median" = 0.9;
 
 // Median of the known closeness values (the average of the middle two when there is an even number); null if none.
 export function medianCloseness(pairs: Pick<TagOverlapPair, "meaning_similarity">[]): number | null {

@@ -470,7 +470,7 @@ const TagOverlapReview = () => {
       <p className="mb-4 text-xs text-muted-foreground">
         {threshold === null
           ? "No closeness scores yet, so every pair is listed as likely redundant."
-          : `Split at closeness ${threshold.toFixed(3)}${DISTINCT_THRESHOLD === "median" ? " (the median)" : ""}. Closeness compares what each tag means outside the highlights they share; pairs with too few other highlights count as likely redundant.`}
+          : `Split at closeness ${DISTINCT_THRESHOLD === "median" ? `${threshold.toFixed(3)} (the median)` : threshold.toFixed(2)}. Closeness compares what each tag means outside the highlights they share; pairs with too few other highlights count as likely redundant.`}
       </p>
 
       <h3 className="mb-2 text-sm font-medium text-foreground">Likely redundant ({likelyPairs.length})</h3>

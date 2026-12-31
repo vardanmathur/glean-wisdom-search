@@ -16,6 +16,8 @@ Notable changes to Glean, newest first. One entry per work session; group by wha
 - Added: "Distinct — stop showing" on every pair, with Undo, and a collapsed
   "Hidden pairs" list to restore one. Hiding only removes the pair from the list; no
   highlight and no Keep/Remove decision changes
+- Changed: the split threshold is fixed at closeness 0.90 (the median was the
+  starting point); the page says "Split at closeness 0.90"
 - Changed: service worker cache bumped to glean-v45
 
 ## 2026-12-31 — Fuzzy Partial Matches (glean-v44)

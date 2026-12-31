@@ -184,7 +184,7 @@ describe("closeness: median, threshold and the split", () => {
   const close = (a: string, value: number | null, to_review = 5): TagOverlapPair => ({ ...pair(a, a + "2", 10, 0.5), to_review, meaning_similarity: value });
 
   it("starts at the median of the known closeness values", () => {
-    expect(DISTINCT_THRESHOLD).toBe("median");
+    expect(DISTINCT_THRESHOLD).toBe(0.9);
     expect(medianCloseness([close("A", 0.2), close("B", 0.6), close("C", 0.4)])).toBe(0.4);
     expect(medianCloseness([close("A", 0.2), close("B", 0.6), close("C", 0.4), close("D", 0.8)])).toBeCloseTo(0.5);
     expect(medianCloseness([close("A", null), close("B", 0.3), close("C", null)])).toBe(0.3);
@@ -196,6 +196,7 @@ describe("closeness: median, threshold and the split", () => {
     const pairs = [close("A", 0.2), close("B", 0.6), close("C", 0.4)];
     expect(closenessThreshold(pairs, "median")).toBe(0.4);
     expect(closenessThreshold(pairs, 0.55)).toBe(0.55);
+    expect(closenessThreshold(pairs)).toBe(0.9); // the default is the fixed constant
     expect(closenessThreshold([close("A", null)], "median")).toBeNull();
   });
 
